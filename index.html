@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vila Esplanada</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="topo">
+  <h1>Vila Esplanada</h1>
+  <div class="seg" id="selCasa" role="group" aria-label="Casa">
+    <button type="button" data-casa="1">Casa 1<small>Lote 03</small></button>
+    <button type="button" data-casa="2">Casa 2<small>Lote 03A</small></button>
+    <button type="button" data-casa="ambas" class="ativo" aria-pressed="true">Ambas</button>
+  </div>
+</header>
+
+<main>
+    <div id="aviso3d" class="aviso" hidden>
+      <p>Não foi possível abrir o 3D neste aparelho.</p>
+      <p>Veja a planta na aba Planta.</p>
+    </div>
+  <section id="vista3d" class="vista">
+    <canvas id="tela3d"></canvas>
+    <div class="ferramentas" id="ferramentas3d">
+      <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
+      <button type="button" id="btnTour">Tour</button>
+      <button type="button" id="btnCalhas">Calhas</button>
+    </div>
+    <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
+    <div id="rotulos3d" class="rotulos3d" aria-hidden="true"></div>
+    <div class="sol" id="painelSol">
+      <button type="button" id="btnSol" aria-expanded="false" aria-controls="solCorpo">Sol</button>
+      <div class="sol-corpo" id="solCorpo" hidden>
+        <select id="solData" aria-label="Data">
+          <option value="12-21">21/12 · solstício de verão</option>
+          <option value="06-21">21/06 · solstício de inverno</option>
+          <option value="03-20">20/03 · equinócio</option>
+          <option value="09-23" selected>23/09 · equinócio</option>
+        </select>
+        <input type="range" id="solHora" min="6" max="18" step="0.25" value="10" aria-label="Hora do dia">
+        <output id="solInfo" for="solHora"></output>
+      </div>
+    </div>
+    <div class="tour" id="tourBox" hidden>
+      <svg id="minimapa" class="minimapa" aria-label="Posição no mapa"></svg>
+      <div class="tour-info">
+        <div class="tour-casa" id="tourCasa"></div>
+        <div class="tour-nome" id="tourNome"></div>
+        <div class="tour-area" id="tourArea"></div>
+      </div>
+      <div class="tour-botoes">
+        <button type="button" id="tourAnt" aria-label="Ambiente anterior">‹</button>
+        <button type="button" id="tourProx" aria-label="Próximo ambiente">›</button>
+        <button type="button" id="tourParar">Sair</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="vistaPlanta" class="vista" hidden>
+    <svg id="svgPlanta" class="planta" role="img" aria-label="Planta baixa"></svg>
+    <div class="ferramentas zoom">
+      <button type="button" id="zMais" aria-label="Aproximar">+</button>
+      <button type="button" id="zMenos" aria-label="Afastar">−</button>
+      <button type="button" id="zReset" aria-label="Ver tudo">Tudo</button>
+    </div>
+  </section>
+</main>
+
+<nav class="abas" role="tablist">
+  <button type="button" role="tab" id="abaPlanta3d" data-aba="3d" aria-selected="true">3D</button>
+  <button type="button" role="tab" id="abaPlanta" data-aba="planta" aria-selected="false">Planta</button>
+</nav>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
