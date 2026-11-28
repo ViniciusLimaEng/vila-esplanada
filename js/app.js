@@ -13,7 +13,8 @@ const CASAS = [
   { lote: '03A', rotulo: 'Casa 2', sub: 'Lote 03A', chave: '2' },
 ];
 const $ = (id) => document.getElementById(id);
-// Transferencia adicional do WS3, com a variante Tiles105 da qualidade escolhida.
+// Transferência adicional do pacote, com a variante Tiles105 da qualidade escolhida.
+const BYTES_WS1 = 45_045;
 const BYTES_WS3 = { alta: 22_704_606, leve: 20_623_373 };
 async function escolherPacote(consulta, qualidade) {
   const pedido = consulta.get('pacote');
@@ -21,7 +22,7 @@ async function escolherPacote(consulta, qualidade) {
   const conexao = navigator.connection;
   const desktop = innerWidth > 900 && matchMedia('(pointer:fine)').matches;
   if (desktop && !conexao?.saveData && conexao?.type === undefined) return true;
-  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] });
+  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] + BYTES_WS1 });
 }
 
 const REFLEXO_NOITE = 0.02; // a noite o ceu quase nao reflete nos materiais lisos
@@ -471,6 +472,41 @@ async function iniciar3D() {
   app.definirSol(9, 23, 10);
   if (consulta.get('pacote') === 'leve' || consulta.get('tex') === '0') obterAcabamentos();
   requestAnimationFrame(laco);
+  const qualidadePbr = innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
+  const prepararWs1 = async () => {
+    const [{ criarMoveisArchviz, acabarCaixa }, { criarGuarnicoes, criarRodapes }, { criarDecoracao }] =
+      await Promise.all([
+        import('./archviz/ws1_moveis.js'), import('./archviz/ws1_guarnicoes.js'),
+        import('./archviz/ws1_decoracao.js'),
+      ]);
+    const qualidade = qualidadePbr;
+    return Object.values(casas3d).map(casa => {
+      const d = casa.userData.dados;
+      const moveisAntigos = casa.getObjectByName('moveis');
+      const rodapesAntigos = casa.getObjectByName('rodapes');
+      const moveis = criarMoveisArchviz(d, { qualidade, base: moveisAntigos });
+      moveis.name = 'moveis';
+      const rodapes = criarRodapes(d, acabamentos, {
+        qualidade, moveis, material: mats.rodape, vaoPassagem: casa.getObjectByName('porta_passagem')?.userData,
+      });
+      const guarnicoes = criarGuarnicoes(d, { qualidade });
+      const decoracao = criarDecoracao(d, { qualidade, moveis });
+      const caixa = casa.getObjectByName('caixa_dagua');
+      return {
+        removerAntigos: () => casa.remove(moveisAntigos, rodapesAntigos),
+        instalar: () => {
+          casa.add(moveis, rodapes, guarnicoes, decoracao);
+          acabarCaixa(caixa, { qualidade });
+        },
+      };
+    });
+  };
+  const instalarWs1 = (casas) => {
+    for (const casa of casas) casa.instalar();
+    app.archviz.ws1 = true;
+    mostrarTelhado3D(estado.telhado || !!estado.andar);
+  };
+
   // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
   app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
   if (consulta.get('tex') !== '0') {
@@ -508,23 +544,30 @@ async function iniciar3D() {
         app.texturas.erro = String(e);
         console.warn('texturas indisponiveis: fica a cor chapada');
       });
-    const qualidadePbr = innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
     const carregarCompleto = async () => {
-      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }] = await Promise.all([
-        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'),
+      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }, casasWs1] = await Promise.all([
+        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'), prepararWs1(),
       ]);
       const ambiente = await carregarAmbiente(renderer);
       const catalogo = await carregarCatalogoPbr({
         renderer, fontes: { c: mats, m: matsMoveis }, qualidade: qualidadePbr, vidroModo: 'transmissao',
       });
       app.archviz = { pacote: 'completo', qualidade: qualidadePbr, catalogo };
+      // Retira os grupos legados sem dar dispose: chuveiros podem compartilhar geometria.
+      for (const casa of casasWs1) casa.removerAntigos();
       if (!catalogo.man) {
+        instalarWs1(casasWs1);
         ambiente.descartar();
         Object.assign(app.texturas, { estado: 'falhou', falhas: catalogo.falhas });
         return;
       }
       app.archviz.ambiente = ambiente;
       scene.environment = ambiente.env;
+      try {
+        resolverMateriais(raiz, catalogo);
+      } finally {
+        instalarWs1(casasWs1);
+      }
       const resumo = app.archviz.resumo = resolverMateriais(raiz, catalogo);
       mats.vidro.envMap = ambiente.env;
       obterAcabamentos();
@@ -589,6 +632,12 @@ async function iniciar3D() {
       await carregarLeve();
     };
     requestAnimationFrame(() => requestAnimationFrame(carregar));
+  } else if (consulta.get('pacote') === 'completo') {
+    prepararWs1().then(casasWs1 => {
+      app.archviz = { pacote: 'completo', qualidade: qualidadePbr };
+      for (const casa of casasWs1) casa.removerAntigos();
+      instalarWs1(casasWs1);
+    }).catch(erro => { app.texturas.erroPacote = String(erro); });
   }
   app.tem3d = true;
   aplicarVisibilidade();
@@ -641,6 +690,11 @@ function mostrarTelhado3D(on) {
   if (!v3) return;
   const { renderer, c3, casas3d, divisa, pedir } = v3;
   c3.alternarTelhado([...Object.values(casas3d), divisa], on);
+  if (app.archviz?.ws1) {
+    const caixaVisivel = estado.telhado || (estado.modo === 'engenharia' &&
+      !!(estado.camadas?.hidro || estado.camadas?.cobertura));
+    for (const casa of Object.values(casas3d)) casa.getObjectByName('caixa').visible = caixaVisivel;
+  }
   renderer.shadowMap.needsUpdate = true;
   pedir();
 }

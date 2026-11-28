@@ -225,8 +225,13 @@ function heuristica(o, mat) {
 
 function classificar(cat, o, mat, chaves) {
   const sup = o.userData?.superficie;
-  if (typeof sup === 'string' && SUPERFICIES.includes(sup.split(':')[0])) return { chave: sup, origem: 'superficie' };
   const chaveMat = chaves.get(mat) || '';
+  if (typeof sup === 'string' && SUPERFICIES.includes(sup.split(':')[0])) {
+    // A variante mantém a superfície explícita e distingue acabamentos do mesmo material.
+    const varMat = cat.regras.find(r => r.sup === sup && r.var && r.re.test(chaveMat))?.var;
+    const variante = o.userData.varianteSuperficie ?? varMat;
+    return { chave: variante ? `${sup}:${variante}` : sup, origem: 'superficie' };
+  }
   for (const r of cat.regras) if (chaveMat && r.re.test(chaveMat)) return { chave: r.var ? `${r.sup}:${r.var}` : r.sup, origem: 'nome' };
   const txt = [o.name, o.parent?.name, o.parent?.parent?.name, mat.name].join(' ').toLowerCase();
   for (const [re, s] of NOMES) if (re.test(txt)) return { chave: s, origem: 'nome' };
@@ -235,6 +240,10 @@ function classificar(cat, o, mat, chaves) {
 }
 
 function receita(cat, chave) {
+  if (chave === 'vidro:opaco') return { material: null };
+  if (chave === 'inox:cuba' && cat.man?.materiais?.Metal011) {
+    return { ...cat.superficies.inox, material: 'Metal011' };
+  }
   return cat.superficies[chave] || cat.superficies[chave?.split(':')[0]] || null;
 }
 
@@ -267,14 +276,24 @@ export function resolverMateriais(raiz, cat) {
   for (const [mat, porChave] of grupos) {
     // o recorte com mais malhas fica no material original (a paleta segue mexendo nele); os demais ganham clone estavel
     const ordem = [...porChave].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+    // Cria as variantes antes que a primeira receita instale o shader no material de origem.
+    const alvos = ordem.map(([chave], idx) => {
+      if (idx === 0) return mat;
+      const ck = `${mat.uuid}|${chave}`;
+      if (!cat.clones.has(ck)) {
+        const clone = mat.clone();
+        clone.onBeforeCompile = mat.onBeforeCompile;
+        delete clone.userData.ws3;
+        delete clone.userData.ws3u;
+        delete clone.userData.ws3gancho;
+        cat.clones.set(ck, clone);
+        if (chaves.has(mat)) cat.chavesMat.set(clone, chaves.get(mat));
+      }
+      return cat.clones.get(ck);
+    });
     ordem.forEach(([chave, lista], idx) => {
       const rec = receita(cat, chave);
-      let alvo = mat;
-      if (idx > 0) {
-        const ck = `${mat.uuid}|${chave}`;
-        if (!cat.clones.has(ck)) { const c = mat.clone(); c.onBeforeCompile = mat.onBeforeCompile; delete c.userData.ws3; delete c.userData.ws3u; delete c.userData.ws3gancho; cat.clones.set(ck, c); if (chaves.has(mat)) cat.chavesMat.set(c, chaves.get(mat)); }
-        alvo = cat.clones.get(ck);
-      }
+      let alvo = alvos[idx];
       const classe = rec.classe === 'fisico';
       const sub = subir(cat, alvo, classe);
       if (sub !== alvo) { if (alvo !== mat) cat.clones.set(`${mat.uuid}|${chave}`, sub); if (chaves.has(mat)) cat.chavesMat.set(sub, chaves.get(mat)); alvo = sub; }
