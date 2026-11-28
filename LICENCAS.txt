@@ -1,0 +1,20 @@
+Texturas PBR do pacote completo (WS3). Todas CC0 1.0 (dominio publico), baixadas de ambientCG em 28/11/2026.
+Licenca: creativecommons.org/publicdomain/zero/1.0/ (confirmada na pagina de licenca do ambientCG: todo asset e CC0 1.0).
+Os JPG foram convertidos (recorte de canais, escala de cinza na cor, sem metadados); o conteudo visual e dos autores CC0.
+Mapas existentes de tex/ referenciados no manifesto continuam sob tex/LICENCAS.txt.
+
+Tiles105 | ambientcg.com/a/Tiles105 | CC0 1.0
+  padrao: zip sha256 e0f32b69dc54b90025773b32df1d14f8a2b2dcf5bb71a772e4bbcebdd256edc6 (18893302 bytes) -> tiles105_4k_cor.jpg, tiles105_4k_normal.jpg, tiles105_4k_rug.jpg
+  leve 2K: zip sha256 e13569b358735386082a0a0f640239b7f8eeba0998555eaefce46172b7922417 (6746421 bytes) -> tiles105_2k_cor.jpg, tiles105_2k_normal.jpg, tiles105_2k_rug.jpg
+
+Fabric036 | ambientcg.com/a/Fabric036 | CC0 1.0
+  padrao: zip sha256 e7dd89a2bbaa89dd8868493141751230a2feb8d879ba867e4824b5cf871d3112 (33928892 bytes) -> fabric036_2k_cor.jpg, fabric036_2k_normal.jpg, fabric036_2k_rug.jpg
+
+Metal010 | ambientcg.com/a/Metal010 | CC0 1.0
+  padrao: zip sha256 297a4d3a2c8ed679fb6c45f8e979e58a52e69d0d1959efeba9bae9c4e7483a15 (18028950 bytes) -> metal010_2k_cor.jpg, metal010_2k_normal.jpg, metal010_2k_rug.jpg
+
+Plaster003 | ambientcg.com/a/Plaster003 | CC0 1.0
+  padrao: zip sha256 7088106ca868dab12f702c1bac8dc012f445f572a3e02d5377b42ed497be1fd8 (28188021 bytes) -> plaster003_2k_cor.jpg, plaster003_2k_normal.jpg, plaster003_2k_rug.jpg
+
+Plastic013A | ambientcg.com/a/Plastic013A | CC0 1.0
+  padrao: zip sha256 df2bd7a76a4f8269249f7dfeb5105fbc60ce4d462095fe0e81abe95824947c67 (26490010 bytes) -> plastic013a_2k_cor.jpg, plastic013a_2k_normal.jpg, plastic013a_2k_rug.jpg

@@ -1,0 +1,244 @@
+.ws5-cena {
+  position: relative;
+  min-height: 0;
+}
+
+.ws5-hud,
+.ws5-cartao,
+.ws5-download {
+  --ws5-tinta: #f6f9fc;
+  --ws5-secundario: #c5d6e2;
+  --ws5-fundo: #172632;
+  --ws5-borda: #627683;
+  --ws5-ativo: #b7ebef;
+  --ws5-foco: #ffdc8b;
+  color: var(--ws5-tinta);
+  font: 500 14px/1.35 system-ui, sans-serif;
+}
+
+.ws5-hud,
+.ws5-pontos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ws5-hud { z-index: 4; }
+.ws5-hud *, .ws5-cartao *, .ws5-download * { box-sizing: border-box; }
+.ws5-hud [hidden], .ws5-cartao [hidden], .ws5-download [hidden] { display: none !important; }
+
+.ws5-vidro {
+  background: var(--ws5-fundo);
+  border: 1px solid var(--ws5-borda);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px #101c283b;
+}
+
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .ws5-vidro {
+    background: #172632dd;
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+}
+
+.ws5-hud :is(button, select, input),
+.ws5-cartao button,
+.ws5-download button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid var(--ws5-borda);
+  border-radius: 9px;
+  padding: 6px 9px;
+  background: #273a49;
+  color: var(--ws5-tinta);
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.ws5-hud :is(button, select),
+.ws5-cartao button,
+.ws5-download button { cursor: pointer; }
+.ws5-hud :is(button, select):disabled,
+.ws5-download button:disabled { cursor: default; opacity: .65; }
+.ws5-hud :is(button, select, input, tr):focus-visible,
+.ws5-cartao button:focus-visible,
+.ws5-download button:focus-visible {
+  outline: 2px solid var(--ws5-foco);
+  outline-offset: 2px;
+}
+.ws5-hud button:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]) {
+  background: var(--ws5-ativo);
+  border-color: var(--ws5-ativo);
+  color: #102e3c;
+}
+.ws5-hud svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.ws5-hud button:has(svg) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+
+.ws5-barra {
+  position: absolute;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.ws5-abas { display: flex; gap: 4px; }
+.ws5-barra button { padding-inline: 7px; }
+
+.ws5-painel,
+.ws5-gaveta {
+  position: absolute;
+  bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px);
+  max-height: calc(100% - max(6px, env(safe-area-inset-bottom)) - 68px);
+  max-width: calc(100% - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+  padding: 12px;
+  pointer-events: auto;
+}
+.ws5-painel {
+  left: 50%;
+  width: 360px;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+}
+.ws5-gaveta { width: 370px; right: 8px; }
+.ws5-painel-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ws5-hud h2, .ws5-cartao h2 { margin: 0; font-size: 1.12rem; }
+.ws5-hud h3 { margin: 16px 0 7px; font-size: 1rem; }
+.ws5-hud h4 { margin: 12px 0 4px; font-size: .92rem; }
+
+.ws5-grade,
+.ws5-camadas,
+.ws5-sol,
+.ws5-rede-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws5-hud #ferramentas3d { position: static; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.ws5-hud #ferramentas3d button { font-size: inherit; padding: 6px 9px; }
+.ws5-hud #ferramentas3d #btnTelhado { width: auto; line-height: inherit; }
+.ws5-hud #selCasa button { padding: 6px 9px; }
+.ws5-hud #selAcab { width: 100%; background: #273a49; box-shadow: none; }
+.ws5-grade button,
+.ws5-camadas button,
+.ws5-sol :is(select, button),
+.ws5-rede-acoes button { flex: 1 1 auto; }
+.ws5-camadas button { text-align: left; }
+.ws5-camadas small {
+  display: block;
+  color: inherit;
+  font-size: .76rem;
+  font-weight: 500;
+}
+.ws5-sol { align-items: center; }
+.ws5-sol select { width: 100%; }
+.ws5-hud input[type="range"] { flex: 1; width: 0; accent-color: var(--ws5-ativo); }
+.ws5-sol output { min-width: 3.5rem; font-variant-numeric: tabular-nums; }
+
+.ws5-gaveta table { width: 100%; border-collapse: collapse; }
+.ws5-gaveta :is(th, td) { padding: 5px 4px; border-bottom: 1px solid #73879670; }
+.ws5-gaveta th { text-align: left; font-weight: 500; }
+.ws5-gaveta td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ws5-gaveta dt { font-weight: 700; }
+.ws5-gaveta dd { color: var(--ws5-secundario); margin: 0 0 8px; }
+.ws5-assinatura { margin-bottom: 0; font-weight: 650; }
+
+.ws5-legenda,
+.ws5-detalhes {
+  padding: 6px 8px;
+  font-size: .8rem;
+}
+.ws5-legenda {
+  position: absolute;
+  padding: 3px 7px;
+  top: 6px;
+  left: 6px;
+  max-width: calc(100% - 12px);
+}
+.ws5-detalhes { margin-top: 8px; border-left: 3px solid var(--ws5-ativo); }
+.ws5-hud .ws5-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: #203848;
+  pointer-events: auto;
+}
+.ws5-hotspot svg { width: 21px; height: 21px; }
+
+.ws5-cartao { width: min(360px, calc(100% - 24px)); padding: 16px; }
+.ws5-cartao::backdrop { background: #13212c66; }
+.ws5-download {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--ws5-fundo);
+}
+.ws5-download p { margin: 0 0 6px; }
+.ws5-download p[role="status"] { margin: 6px 0 0; }
+.ws5-download p:empty { display: none; }
+.ws5-download progress { width: 100%; margin-top: 8px; accent-color: var(--ws5-ativo); }
+
+.ws5-cabecalho .topo {
+  flex-wrap: nowrap;
+  min-height: 44px;
+  padding: 4px 12px;
+}
+.ws5-cabecalho .topo h1 { margin: 0; font-size: 1.05rem; }
+.ws5-cabecalho .estado-vista {
+  min-height: 0;
+  padding: 3px 12px;
+}
+@media (max-width: 480px) {
+  .ws5-cabecalho.cabecalho-pagina {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+  }
+  .ws5-cabecalho .topo {
+    display: flex;
+    border: 0;
+  }
+  .ws5-cabecalho .estado-vista { flex: 1; font-size: .75rem; }
+  .ws5-cabecalho :is(.titulo-vista, .nome-opcao) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ws5-barra { gap: 3px; }
+  .ws5-abas { gap: 3px; }
+  .ws5-barra button { padding-inline: 4px; font-size: .8rem; gap: 3px; }
+  .ws5-barra svg { width: 14px; height: 14px; }
+}
+@media (max-width: 340px) {
+  .ws5-barra button { padding-inline: 5px; }
+  .ws5-barra svg { width: 13px; height: 13px; }
+}

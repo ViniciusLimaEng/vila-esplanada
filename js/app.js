@@ -6,12 +6,24 @@ import { criarNoite } from './noite.js';
 import { luzDia, luzNoite } from './luz-r04.js';
 import { carregarSAO, criarPos, vigiarQuadros } from './pos-r04.js';
 import { PALETAS, criarAcabamentos } from './paletas.js';
+import { pacoteCompleto } from './archviz/ws5_rede.js';
 
 const CASAS = [
   { lote: '03', rotulo: 'Casa 1', sub: 'Lote 03', chave: '1' },
   { lote: '03A', rotulo: 'Casa 2', sub: 'Lote 03A', chave: '2' },
 ];
 const $ = (id) => document.getElementById(id);
+// Transferencia adicional do WS3, com a variante Tiles105 da qualidade escolhida.
+const BYTES_WS3 = { alta: 22_704_606, leve: 20_623_373 };
+async function escolherPacote(consulta, qualidade) {
+  const pedido = consulta.get('pacote');
+  if (pedido === 'completo' || pedido === 'leve') return pedido === 'completo';
+  const conexao = navigator.connection;
+  const desktop = innerWidth > 900 && matchMedia('(pointer:fine)').matches;
+  if (desktop && !conexao?.saveData && conexao?.type === undefined) return true;
+  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] });
+}
+
 const REFLEXO_NOITE = 0.02; // a noite o ceu quase nao reflete nos materiais lisos
 const estado = { casa: 'ambas', aba: '3d', telhado: true, tour: null, andar: null };
 const app = (window.__app = { estado, tourNomes: [], renderizou: false, tem3d: false, grupos: {} });
@@ -189,7 +201,7 @@ async function iniciar3D() {
   };
   const laco = (t) => {
     requestAnimationFrame(laco);
-    acab.atualizar();
+    acab?.atualizar();
     agendarPos();
     if (!precisa) { vigia.reiniciar(); return; }
     precisa = false;
@@ -428,13 +440,17 @@ async function iniciar3D() {
   $('solData').addEventListener('input', lerSol);
   $('solHora').addEventListener('input', lerSol);
   // REV01: a planta e a vista 3D abrem com o acabamento aprovado
-  const acab = criarAcabamentos({ THREE, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(), coresFachada: acabamentos.cores_fachada, pedir });
-  paletaMudando = () => acab.mudando;
+  const matsMoveis = c3.materiaisMoveis();
+  let acab;
+  const obterAcabamentos = () => (acab ??= criarAcabamentos({
+    THREE, raiz, mats, matsMoveis, coresFachada: acabamentos.cores_fachada, pedir,
+  }));
+  paletaMudando = () => !!acab?.mudando;
   const selAcab = $('selAcab');
   for (const p of PALETAS) selAcab.add(new Option(`${p.nome} (${p.proposta ? 'proposta' : 'aprovada'})`, p.id));
   let tNome = 0;
   app.definirAcabamento = (id, ms) => {
-    const p = acab.definir(id, ms);
+    const p = obterAcabamentos().definir(id, ms);
     if (!p) return null;
     selAcab.value = p.id;
     const el = $('nomeOpcao');
@@ -444,14 +460,20 @@ async function iniciar3D() {
     tNome = setTimeout(() => { el.hidden = true; }, 2000); // o nome da opcao fica 2 s na tela
     return p.id;
   };
-  app.acabamentoInfo = () => ({ ...acab.info(), opcoes: PALETAS.map((p) => ({ id: p.id, nome: p.nome, proposta: !!p.proposta, cores: acab.coresDaOpcao(p) })) });
+  app.acabamentoInfo = () => {
+    const painel = obterAcabamentos();
+    return { ...painel.info(), opcoes: PALETAS.map((p) => ({
+      id: p.id, nome: p.nome, proposta: !!p.proposta, cores: painel.coresDaOpcao(p),
+    })) };
+  };
   selAcab.addEventListener('change', () => app.definirAcabamento(selAcab.value));
   if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
+  if (consulta.get('pacote') === 'leve' || consulta.get('tex') === '0') obterAcabamentos();
   requestAnimationFrame(laco);
   // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
   app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
-  if (new URLSearchParams(location.search).get('tex') !== '0') {
+  if (consulta.get('tex') !== '0') {
     app.texturas.estado = 'carregando';
     const cameraParada = () => new Promise((ok) => {
       const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
@@ -472,7 +494,7 @@ async function iniciar3D() {
       };
       requestAnimationFrame(ver);
     });
-    const carregar = () => import('./texturas.js')
+    const carregarLeve = () => import('./texturas.js')
       .then((m) => m.carregarTexturas({ THREE, renderer, scene, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(),
         camera, pedir, quando: cameraParada,
         intensidadeReflexo: () => app.noite ? REFLEXO_NOITE : m.REFLEXO_DIA,
@@ -486,6 +508,86 @@ async function iniciar3D() {
         app.texturas.erro = String(e);
         console.warn('texturas indisponiveis: fica a cor chapada');
       });
+    const qualidadePbr = innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
+    const carregarCompleto = async () => {
+      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }] = await Promise.all([
+        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'),
+      ]);
+      const ambiente = await carregarAmbiente(renderer);
+      const catalogo = await carregarCatalogoPbr({
+        renderer, fontes: { c: mats, m: matsMoveis }, qualidade: qualidadePbr, vidroModo: 'transmissao',
+      });
+      app.archviz = { pacote: 'completo', qualidade: qualidadePbr, catalogo };
+      if (!catalogo.man) {
+        ambiente.descartar();
+        Object.assign(app.texturas, { estado: 'falhou', falhas: catalogo.falhas });
+        return;
+      }
+      app.archviz.ambiente = ambiente;
+      scene.environment = ambiente.env;
+      const resumo = app.archviz.resumo = resolverMateriais(raiz, catalogo);
+      mats.vidro.envMap = ambiente.env;
+      obterAcabamentos();
+
+      const reflexoDia = 0.12;
+      const vidroEPolidos = new Map([
+        [mats.vidro, 1.8], [mats.granito, 1.5], [matsMoveis.granito, 4.4],
+        [mats.caixa, 0.55], [mats.ceramica_parede, 0.75], [matsMoveis.louca, 1.3],
+        [matsMoveis.louca_fundo, 1.3], [matsMoveis.inox, 2.7], [matsMoveis.cromado, 4],
+      ]);
+      const refletivos = new Set();
+      raiz.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) refletivos.add(o.material); });
+      const reflexo = (intensidade) => {
+        for (const mat of refletivos) mat.envMapIntensity = intensidade * (vidroEPolidos.get(mat) ?? 1);
+        pedir();
+      };
+      Object.assign(app.texturas, { reflexo, reflexo_dia: reflexoDia, com_reflexo: refletivos.size });
+      reflexo(app.noite ? REFLEXO_NOITE : reflexoDia);
+
+      let desenharDebug;
+      const atualizar = () => {
+        const mapas = {};
+        for (const [nome, entrada] of catalogo.texturas) {
+          if (entrada.estado !== 'pronto') continue;
+          mapas[nome] = { origem: nome, cor: !!entrada.tex.cor, relevo: !!entrada.tex.normal,
+            rugosidade: !!entrada.tex.rug };
+        }
+        const falhas = catalogo.falhas;
+        const estado = catalogo.ativos || catalogo.fila.length ? 'carregando' :
+          !falhas.length ? 'pronto' : Object.keys(mapas).length ? 'parcial' : 'falhou';
+        Object.assign(app.texturas, { estado, mapas, falhas });
+        desenharDebug?.();
+        pedir();
+      };
+      catalogo.aoMudar = atualizar;
+      atualizar();
+      if (consulta.get('debugMaterials') === '1') {
+        import('./archviz/ws3_debug.js').then(({ montarPainelDebug }) => {
+          desenharDebug = () => montarPainelDebug(raiz, catalogo, resumo);
+          desenharDebug();
+        }).catch((erro) => { app.archviz.erroDebug = String(erro); });
+      }
+    };
+    const carregar = async () => {
+      try {
+        if (await escolherPacote(consulta, qualidadePbr)) {
+          await carregarCompleto();
+          return;
+        }
+      } catch (erro) {
+        app.texturas.erroPacote = String(erro);
+        if (app.archviz?.ambiente) {
+          app.texturas.estado = 'falhou';
+          app.texturas.falhas.push('materiais');
+          pedir();
+          return;
+        }
+      } finally {
+        obterAcabamentos();
+      }
+      app.archviz = { pacote: 'leve' };
+      await carregarLeve();
+    };
     requestAnimationFrame(() => requestAnimationFrame(carregar));
   }
   app.tem3d = true;
