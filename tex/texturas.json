@@ -1,40 +1,393 @@
 {
- "materiais": {
-  "piso": {
-   "normal": "piso_nor.jpg",
-   "metros": 1.2,
-   "relevo": 1.5,
-   "origem": "floor_tiles_06"
+  "materiais": {
+    "Tiles107": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "tiles107_cor.jpg",
+        "normal": "tiles107_normal.jpg",
+        "rug": "tiles107_rug.jpg",
+        "ao": "tiles107_ao.jpg"
+      },
+      "ganho": 1.06092
+    },
+    "anti_skid_tiles": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "anti_skid_tiles_cor.jpg",
+        "normal": "anti_skid_tiles_normal.jpg",
+        "rug": "anti_skid_tiles_rug.jpg",
+        "ao": "anti_skid_tiles_ao.jpg"
+      },
+      "ganho": 6.15251
+    },
+    "leafy_grass": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "leafy_grass_cor.jpg",
+        "normal": "leafy_grass_normal.jpg",
+        "rug": "leafy_grass_rug.jpg",
+        "ao": "leafy_grass_ao.jpg"
+      },
+      "ganho": 4.04273
+    },
+    "concrete_pavement": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "concrete_pavement_cor.jpg",
+        "normal": "concrete_pavement_normal.jpg",
+        "rug": "concrete_pavement_rug.jpg",
+        "ao": "concrete_pavement_ao.jpg"
+      },
+      "ganho": 5.43206
+    },
+    "concrete_pavement_02": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "concrete_pavement_02_cor.jpg",
+        "normal": "concrete_pavement_02_normal.jpg",
+        "rug": "concrete_pavement_02_rug.jpg",
+        "ao": "concrete_pavement_02_ao.jpg"
+      },
+      "ganho": 4.76682
+    },
+    "clean_asphalt": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "clean_asphalt_cor.jpg",
+        "normal": "clean_asphalt_normal.jpg",
+        "rug": "clean_asphalt_rug.jpg",
+        "ao": "clean_asphalt_ao.jpg"
+      },
+      "ganho": 16.17978
+    },
+    "painted_plaster_wall": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "painted_plaster_wall_cor.jpg",
+        "normal": "painted_plaster_wall_normal.jpg",
+        "rug": "painted_plaster_wall_rug.jpg",
+        "ao": "painted_plaster_wall_ao.jpg"
+      },
+      "ganho": 2.66597
+    },
+    "Plaster001": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "plaster001_cor.jpg",
+        "normal": "plaster001_normal.jpg",
+        "rug": "plaster001_rug.jpg",
+        "ao": null
+      },
+      "ganho": 1.52171
+    },
+    "RoofingTiles014A": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "roofingtiles014a_cor.jpg",
+        "normal": "roofingtiles014a_normal.jpg",
+        "rug": "roofingtiles014a_rug.jpg",
+        "ao": "roofingtiles014a_ao.jpg"
+      },
+      "ganho": 7.20818
+    },
+    "Metal009": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "metal009_cor.jpg",
+        "normal": "metal009_normal.jpg",
+        "rug": "metal009_rug.jpg",
+        "ao": null
+      },
+      "ganho": 3.35618
+    },
+    "Granite002A": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "granite002a_cor.jpg",
+        "normal": "granite002a_normal.jpg",
+        "rug": "granite002a_rug.jpg",
+        "ao": null
+      },
+      "ganho": 2.11146
+    },
+    "oak_veneer_01": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "oak_veneer_01_cor.jpg",
+        "normal": "oak_veneer_01_normal.jpg",
+        "rug": "oak_veneer_01_rug.jpg",
+        "ao": "oak_veneer_01_ao.jpg"
+      },
+      "ganho": 4.25297
+    },
+    "painted_metal_shutter": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "painted_metal_shutter_cor.jpg",
+        "normal": "painted_metal_shutter_normal.jpg",
+        "rug": "painted_metal_shutter_rug.jpg",
+        "ao": "painted_metal_shutter_ao.jpg"
+      },
+      "ganho": 4.36216
+    },
+    "Metal011": {
+      "origem": "ambientcg",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "metal011_cor.jpg",
+        "normal": "metal011_normal.jpg",
+        "rug": "metal011_rug.jpg",
+        "ao": null
+      },
+      "ganho": 2.85054
+    },
+    "cotton_jersey": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "cotton_jersey_cor.jpg",
+        "normal": "cotton_jersey_normal.jpg",
+        "rug": "cotton_jersey_rug.jpg",
+        "ao": "cotton_jersey_ao.jpg"
+      },
+      "ganho": 2.3195
+    },
+    "rough_linen": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "rough_linen_cor.jpg",
+        "normal": "rough_linen_normal.jpg",
+        "rug": "rough_linen_rug.jpg",
+        "ao": "rough_linen_ao.jpg"
+      },
+      "ganho": 2.49466
+    },
+    "laminate_floor_02": {
+      "origem": "polyhaven",
+      "licenca": "CC0 1.0",
+      "arquivos": {
+        "cor": "laminate_floor_02_cor.jpg",
+        "normal": "laminate_floor_02_normal.jpg",
+        "rug": "laminate_floor_02_rug.jpg",
+        "ao": "laminate_floor_02_ao.jpg"
+      },
+      "ganho": 4.21162
+    }
   },
-  "telha": {
-   "mapa": "telha_cor.jpg",
-   "normal": "telha_nor.jpg",
-   "metros": 6.0,
-   "relevo": 1.0,
-   "origem": "clay_roof_tiles_02",
-   "ganho": 2.1354
+  "superficies": {
+    "piso_porcelanato": {
+      "rejunte": { "pecas": 8, "faixa_fonte": 0.025, "espessura": 0.002, "tom": 0.93 },
+      "ao_intensidade": 0.18,
+      "superficie": "piso porcelanato (Quartos, Circulacao, Cozinha/Sala)",
+      "material": "Tiles107",
+      "metros": 4.8,
+      "relevo": 0.6,
+      "escala_nota": "8 placas por repeticao x 0,60 m",
+      "anisotropia": true
+    },
+    "rodape": {
+      "rejunte": { "pecas": 8, "faixa_fonte": 0.025, "espessura": 0.002, "tom": 0.93 },
+      "ao_intensidade": 0.18,
+      "superficie": "rodape h=7 cm",
+      "material": "Tiles107",
+      "metros": 4.8,
+      "relevo": 0.6,
+      "escala_nota": "mesma peca do porcelanato"
+    },
+    "piso_ceramica": {
+      "rejunte": { "pecas": 6, "faixa_fonte": 0.044, "espessura": 0.003, "tom": 0.91 },
+      "ao_intensidade": 0.18,
+      "superficie": "ceramica antiderrapante (W.C., A. Servico, Garagem)",
+      "material": "anti_skid_tiles",
+      "metros": 2.7,
+      "relevo": 0.6,
+      "escala_nota": "6 placas por repeticao x 0,45 m",
+      "anisotropia": true
+    },
+    "grama": {
+      "superficie": "grama (Area descoberta, Quintal)",
+      "material": "leafy_grass",
+      "metros": 2.0,
+      "relevo": 0.6,
+      "anisotropia": true
+    },
+    "lote": {
+      "superficie": "lote (solo)",
+      "material": "leafy_grass",
+      "metros": 2.0,
+      "relevo": 0.6,
+      "anisotropia": true
+    },
+    "calcada": {
+      "superficie": "calcada / concreto",
+      "material": "concrete_pavement",
+      "metros": 1.8,
+      "relevo": 0.6,
+      "anisotropia": true
+    },
+    "guia": {
+      "superficie": "guia (meio-fio)",
+      "material": "concrete_pavement_02",
+      "metros": 1.8,
+      "relevo": 0.6,
+      "anisotropia": true
+    },
+    "rua": {
+      "superficie": "rua (asfalto)",
+      "material": "clean_asphalt",
+      "metros": 2.1,
+      "relevo": 0.6,
+      "anisotropia": true
+    },
+    "parede_interna": {
+      "contraste": 0.25,
+      "superficie": "parede interna (pintura branco gelo)",
+      "material": "painted_plaster_wall",
+      "metros": 2.0,
+      "relevo": 0.25
+    },
+    "forro": {
+      "ao_intensidade": 0.15,
+      "superficie": "forro de gesso (branco neve)",
+      "material": "painted_plaster_wall",
+      "metros": 2.0,
+      "relevo": 0.12,
+      "usar_cor": false
+    },
+    "parede_externa": {
+      "superficie": "parede externa / empena (textura acrilica cinza)",
+      "material": "Plaster001",
+      "metros": 1.0,
+      "relevo": 0.6,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "muro": {
+      "superficie": "muro e mureta",
+      "material": "Plaster001",
+      "metros": 1.0,
+      "relevo": 0.6,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "fachada_faixa": {
+      "superficie": "faixa tom sobre tom",
+      "material": "Plaster001",
+      "metros": 1.0,
+      "relevo": 0.6,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "telha": {
+      "contraste": 0.48,
+      "ao_intensidade": 0.38,
+      "superficie": "telha ceramica francesa",
+      "material": "RoofingTiles014A",
+      "metros": 2.9,
+      "relevo": 0.92,
+      "anisotropia": true
+    },
+    "chapa": {
+      "superficie": "chapa galvanizada pre-pintada (rufos, calhas)",
+      "material": "Metal009",
+      "metros": 1.0,
+      "relevo": 0.2,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "granito": {
+      "superficie": "granito verde ubatuba (bancada, soleiras, peitoris)",
+      "material": "Granite002A",
+      "metros": 0.6,
+      "relevo": 0.2,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "portas": {
+      "superficie": "madeira das portas",
+      "material": "oak_veneer_01",
+      "metros": 1.83,
+      "relevo": 0.6
+    },
+    "portoes": {
+      "anisotropia": true,
+      "contraste": 0.28,
+      "ao_intensidade": 0.15,
+      "superficie": "portoes de metal",
+      "material": "painted_metal_shutter",
+      "metros": 2.0,
+      "relevo": 0.10
+    },
+    "apoio": {
+      "superficie": "apoio da caixa",
+      "material": "concrete_pavement_02",
+      "metros": 1.8,
+      "relevo": 0.6
+    },
+    "ceramica_parede": {
+      "rejunte": { "pecas": 8, "faixa_fonte": 0.025, "espessura": 0.005, "tom": 0.95 },
+      "ao_intensidade": 0.12,
+      "superficie": "ceramica de parede (0,60 cozinha/A.Serv; box ate o forro; WC 1,50)",
+      "material": "Tiles107",
+      "metros": 1.0,
+      "relevo": 0.24
+    },
+    "inox": {
+      "superficie": "inox (eletros, cuba)",
+      "material": "Metal011",
+      "metros": 1.0,
+      "relevo": 0.22,
+      "escala_nota": "estimativa B1 a confirmar"
+    },
+    "tecido": {
+      "superficie": "tecido (sofa, almofadas)",
+      "material": "cotton_jersey",
+      "metros": 0.264,
+      "relevo": 0.6
+    },
+    "roupa_cama": {
+      "superficie": "roupa de cama / edredom",
+      "material": "rough_linen",
+      "metros": 0.271,
+      "relevo": 0.6
+    },
+    "madeira_moveis": {
+      "uv_mundo": true,
+      "contraste": 0.25,
+      "ao_intensidade": 0.12,
+      "superficie": "madeira de moveis (cabeceira, estrado, madeira)",
+      "material": "oak_veneer_01",
+      "metros": 1.83,
+      "relevo": 0.6
+    },
+    "mdf": {
+      "uv_mundo": true,
+      "contraste": 0.18,
+      "ao_intensidade": 0.08,
+      "superficie": "MDF / tampos",
+      "material": "laminate_floor_02",
+      "metros": 1.7,
+      "relevo": 0.18
+    },
+    "medidores": {
+      "superficie": "padrao de energia / hidrometro (metal)",
+      "material": "Metal009",
+      "metros": 1.0,
+      "relevo": 0.6,
+      "escala_nota": "estimativa B1 a confirmar"
+    }
   },
-  "reboco": {
-   "normal": "reboco_nor.jpg",
-   "metros": 1.0,
-   "relevo": 0.3,
-   "origem": "white_rough_plaster"
-  },
-  "calcada": {
-   "mapa": "calcada_cor.jpg",
-   "metros": 1.8,
-   "origem": "concrete_pavement",
-   "ganho": 1.6334
-  },
-  "madeira": {
-   "mapa": "madeira_cor.jpg",
-   "metros": 1.83,
-   "origem": "oak_veneer_01",
-   "ganho": 1.4461
+  "ambiente": {
+    "arquivo": "ceu_1k.hdr",
+    "origem": "kloofendal_48d_partly_cloudy_puresky"
   }
- },
- "ambiente": {
-  "arquivo": "ceu_1k.hdr",
-  "origem": "kloofendal_48d_partly_cloudy_puresky"
- }
 }

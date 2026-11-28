@@ -363,17 +363,44 @@ async function iniciar3D() {
   if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
   laco();
-  // R03: texturas so depois da primeira tela; ate chegarem (ou se falharem, ou com ?tex=0) vale a cor chapada
-  app.texturas = { estado: 'desligado' };
+  // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
+  app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
   if (new URLSearchParams(location.search).get('tex') !== '0') {
     app.texturas.estado = 'carregando';
+    const cameraParada = () => new Promise((ok) => {
+      const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
+      let observou = false;
+      const livre = () => !precisa && !estado.tour && !estado.andar
+        && pos.equals(camera.position) && rot.equals(camera.quaternion);
+      const ver = () => {
+        if (observou && livre()) {
+          const ocioso = () => { if (livre()) ok(); else requestAnimationFrame(ver); };
+          if (window.requestIdleCallback) requestIdleCallback(ocioso);
+          else ocioso();
+          return;
+        }
+        pos.copy(camera.position);
+        rot.copy(camera.quaternion);
+        observou = true;
+        requestAnimationFrame(ver);
+      };
+      requestAnimationFrame(ver);
+    });
     const carregar = () => import('./texturas.js')
-      .then((m) => m.carregarTexturas({ THREE, renderer, scene, raiz, mats: c3.materiais(), corTelha: c3.COR_TELHA, telhaUV: c3.TELHA_UV, pedir, camera, quando: cameraParada }))
-      .then((r) => { Object.assign(app.texturas, r, { estado: 'pronto' }); if (app.noite) r.reflexo(REFLEXO_NOITE); pedir(); })
-      .catch((e) => { app.texturas.estado = 'falhou'; app.texturas.erro = String(e); console.warn('texturas indisponiveis: fica a cor chapada'); });
-    const cameraParada = () => new Promise((ok) => { const ver = () => (estado.tour && estado.tour.voando ? requestAnimationFrame(ver) : ok()); ver(); });
-    const esperar = () => (app.renderizou ? carregar() : requestAnimationFrame(esperar));
-    esperar();
+      .then((m) => m.carregarTexturas({ THREE, renderer, scene, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(),
+        camera, pedir, quando: cameraParada,
+        intensidadeReflexo: () => app.noite ? REFLEXO_NOITE : m.REFLEXO_DIA,
+        progresso: (mapas, falhas) => Object.assign(app.texturas, { mapas, falhas }) }))
+      .then((r) => {
+        const estado = !r.falhas.length ? 'pronto' : Object.keys(r.mapas).length ? 'parcial' : 'falhou';
+        Object.assign(app.texturas, r, { estado });
+      })
+      .catch((e) => {
+        app.texturas.estado = Object.keys(app.texturas.mapas).length ? 'parcial' : 'falhou';
+        app.texturas.erro = String(e);
+        console.warn('texturas indisponiveis: fica a cor chapada');
+      });
+    requestAnimationFrame(() => requestAnimationFrame(carregar));
   }
   app.tem3d = true;
   aplicarVisibilidade();

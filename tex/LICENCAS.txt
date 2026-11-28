@@ -1,3 +1,40 @@
+R04 B1 - mapas de superficie 2K (JPG), CC0 1.0.
+Tiles107 | ambientcg.com/view?id=Tiles107 | CC0 1.0
+  tiles107_cor.jpg, tiles107_normal.jpg, tiles107_rug.jpg, tiles107_ao.jpg
+anti_skid_tiles | polyhaven.com/a/anti_skid_tiles | CC0 1.0
+  anti_skid_tiles_cor.jpg, anti_skid_tiles_normal.jpg, anti_skid_tiles_rug.jpg, anti_skid_tiles_ao.jpg
+leafy_grass | polyhaven.com/a/leafy_grass | CC0 1.0
+  leafy_grass_cor.jpg, leafy_grass_normal.jpg, leafy_grass_rug.jpg, leafy_grass_ao.jpg
+concrete_pavement | polyhaven.com/a/concrete_pavement | CC0 1.0
+  concrete_pavement_cor.jpg, concrete_pavement_normal.jpg, concrete_pavement_rug.jpg, concrete_pavement_ao.jpg
+concrete_pavement_02 | polyhaven.com/a/concrete_pavement_02 | CC0 1.0
+  concrete_pavement_02_cor.jpg, concrete_pavement_02_normal.jpg, concrete_pavement_02_rug.jpg, concrete_pavement_02_ao.jpg
+clean_asphalt | polyhaven.com/a/clean_asphalt | CC0 1.0
+  clean_asphalt_cor.jpg, clean_asphalt_normal.jpg, clean_asphalt_rug.jpg, clean_asphalt_ao.jpg
+painted_plaster_wall | polyhaven.com/a/painted_plaster_wall | CC0 1.0
+  painted_plaster_wall_cor.jpg, painted_plaster_wall_normal.jpg, painted_plaster_wall_rug.jpg, painted_plaster_wall_ao.jpg
+Plaster001 | ambientcg.com/view?id=Plaster001 | CC0 1.0
+  plaster001_cor.jpg, plaster001_normal.jpg, plaster001_rug.jpg
+RoofingTiles014A | ambientcg.com/view?id=RoofingTiles014A | CC0 1.0
+  roofingtiles014a_cor.jpg, roofingtiles014a_normal.jpg, roofingtiles014a_rug.jpg, roofingtiles014a_ao.jpg
+Metal009 | ambientcg.com/view?id=Metal009 | CC0 1.0
+  metal009_cor.jpg, metal009_normal.jpg, metal009_rug.jpg
+Granite002A | ambientcg.com/view?id=Granite002A | CC0 1.0
+  granite002a_cor.jpg, granite002a_normal.jpg, granite002a_rug.jpg
+oak_veneer_01 | polyhaven.com/a/oak_veneer_01 | CC0 1.0
+  oak_veneer_01_cor.jpg, oak_veneer_01_normal.jpg, oak_veneer_01_rug.jpg, oak_veneer_01_ao.jpg
+painted_metal_shutter | polyhaven.com/a/painted_metal_shutter | CC0 1.0
+  painted_metal_shutter_cor.jpg, painted_metal_shutter_normal.jpg, painted_metal_shutter_rug.jpg, painted_metal_shutter_ao.jpg
+Metal011 | ambientcg.com/view?id=Metal011 | CC0 1.0
+  metal011_cor.jpg, metal011_normal.jpg, metal011_rug.jpg
+cotton_jersey | polyhaven.com/a/cotton_jersey | CC0 1.0
+  cotton_jersey_cor.jpg, cotton_jersey_normal.jpg, cotton_jersey_rug.jpg, cotton_jersey_ao.jpg
+rough_linen | polyhaven.com/a/rough_linen | CC0 1.0
+  rough_linen_cor.jpg, rough_linen_normal.jpg, rough_linen_rug.jpg, rough_linen_ao.jpg
+laminate_floor_02 | polyhaven.com/a/laminate_floor_02 | CC0 1.0
+  laminate_floor_02_cor.jpg, laminate_floor_02_normal.jpg, laminate_floor_02_rug.jpg, laminate_floor_02_ao.jpg
+
+R03 ? arquivos preservados, incluindo o HDRI 1K em uso.
 Texturas e ceu desta pasta: Poly Haven (polyhaven.com), licenca CC0 1.0 (dominio publico, sem exigencia de credito).
 Cada arquivo foi regravado a partir dos pixels (sem metadados), em 1024 px; os mapas de cor foram convertidos para cinza
 neutro, porque a cor final vem do acabamento definido no visualizador.

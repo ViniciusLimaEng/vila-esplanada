@@ -169,7 +169,11 @@ const PECAS = {
   },
   bancada(g, W, D, M, ex) { // balcao com tampo (e cuba, se ex.cuba) e portas
     caixa(g, M.preto, W - 0.04, D - 0.04, 0.08, 0, 0, 0);
-    caixa(g, M.mdf, W, D, 0.72, 0, 0, 0.08);
+    // O volume do gabinete termina abaixo da cuba e contorna o bojo na parte alta.
+    if (ex.cuba) {
+      caixa(g, M.mdf, W, D, 0.54, 0, 0, 0.08);
+      tampoComFuro(g, M.mdf, W, D, 0.62, 0.18, ex.cuba);
+    } else caixa(g, M.mdf, W, D, 0.72, 0, 0, 0.08);
     const n = Math.max(1, Math.round(W / 0.45)), pw = W / n;
     for (let k = 0; k < n; k++) {
       caixa(g, M.mdf_escuro, pw - 0.01, 0.02, 0.66, -W / 2 + pw * (k + 0.5), D / 2 - 0.005, 0.11);
@@ -179,8 +183,8 @@ const PECAS = {
     if (ex.cuba) {
       const f = ex.cuba;
       tampoComFuro(g, M.granito, W, D, 0.8, t, f);
-      caixa(g, M.inox, f.w, f.d, 0.006, f.cx, f.cy, 0.62);
-      for (const [w, d, x, y] of [[f.w, 0.008, f.cx, f.cy - f.d / 2 + 0.004], [f.w, 0.008, f.cx, f.cy + f.d / 2 - 0.004], [0.008, f.d, f.cx - f.w / 2 + 0.004, f.cy], [0.008, f.d, f.cx + f.w / 2 - 0.004, f.cy]]) caixa(g, M.inox, w, d, 0.18, x, y, 0.62);
+      caixa(g, M.inox, f.w, f.d, 0.006, f.cx, f.cy, 0.62).name = 'cuba_inox';
+      for (const [w, d, x, y] of [[f.w, 0.008, f.cx, f.cy - f.d / 2 + 0.004], [f.w, 0.008, f.cx, f.cy + f.d / 2 - 0.004], [0.008, f.d, f.cx - f.w / 2 + 0.004, f.cy], [0.008, f.d, f.cx + f.w / 2 - 0.004, f.cy]]) caixa(g, M.inox, w, d, 0.18, x, y, 0.62).name = 'cuba_inox';
       torneira(g, M, f.cx, f.cy - f.d / 2 - 0.05, 0.84, 0.16);
     } else caixa(g, M.granito, W, D, t, 0, 0, 0.8);
   },
@@ -195,10 +199,10 @@ const PECAS = {
     cil(g, M.inox, r * 0.22, r * 0.22, 0.02, ex.cx ?? 0, ex.cy ?? 0.04, 0.913);
   },
   tanque(g, W, D, M, ex) {
-    caixa(g, M.louca_fundo, W, D, 0.8, 0, 0, 0);
-    for (const sx of [-1, 1]) caixa(g, M.tampo_claro, 0.03, D, 0.1, sx * (W / 2 - 0.015), 0, 0.8);
-    caixa(g, M.tampo_claro, W, 0.04, 0.1, 0, -D / 2 + 0.02, 0.8);
-    caixa(g, M.tampo_claro, W, 0.04, 0.1, 0, D / 2 - 0.02, 0.8);
+    caixa(g, M.louca, W, D, 0.8, 0, 0, 0);
+    for (const sx of [-1, 1]) caixa(g, M.louca, 0.03, D, 0.1, sx * (W / 2 - 0.015), 0, 0.8);
+    caixa(g, M.louca, W, 0.04, 0.1, 0, -D / 2 + 0.02, 0.8);
+    caixa(g, M.louca, W, 0.04, 0.1, 0, D / 2 - 0.02, 0.8);
     const f = ex.cuba;
     if (f) {
       caixa(g, M.louca, f.w, f.d, 0.01, f.cx, f.cy, 0.6);

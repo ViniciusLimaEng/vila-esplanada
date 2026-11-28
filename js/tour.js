@@ -29,11 +29,12 @@ const suave = (t) => t * t * (3 - 2 * t);
 export function iniciarTour(ctx, paradas) {
   const duracao = ctx.duracao ?? 4000;
   const voo = Math.min(1500, duracao * 0.5);
-  let i = -1, ativo = true, raf = 0, timer = 0, tocando = true, voando = false;
+  let i = -1, ativo = true, raf = 0, timer = 0, chegada = 0, tocando = true, voando = false;
 
   function ir(n) {
     if (!ativo) return;
     clearTimeout(timer);
+    clearTimeout(chegada);
     cancelAnimationFrame(raf);
     i = (n + paradas.length) % paradas.length;
     const p = paradas[i];
@@ -42,15 +43,26 @@ export function iniciarTour(ctx, paradas) {
     const t0 = performance.now();
     voando = true;
     ctx.aoMostrar(p, i, paradas.length);
-    const passo = (agora) => {
-      if (!ativo) return;
-      const t = suave(Math.min(1, (agora - t0) / voo));
+    const aplicar = (t) => {
       ctx.camera.position.set(...ini.pos.map((v, k) => v + (dest.pos[k] - v) * t));
       ctx.controls.target.set(...ini.alvo.map((v, k) => v + (dest.alvo[k] - v) * t));
       ctx.controls.update();
       ctx.renderizar();
-      if (t < 1) raf = requestAnimationFrame(passo); else voando = false;
     };
+    const concluir = () => {
+      clearTimeout(chegada);
+      cancelAnimationFrame(raf);
+      voando = false;
+      aplicar(1);
+    };
+    const passo = () => {
+      const t = (performance.now() - t0) / voo;
+      if (t >= 1) { concluir(); return; }
+      aplicar(suave(t));
+      raf = requestAnimationFrame(passo);
+    };
+    // O prazo do voo também vale quando o navegador demora a entregar o próximo quadro.
+    chegada = setTimeout(concluir, Math.max(0, voo - (performance.now() - t0)));
     raf = requestAnimationFrame(passo);
     agendar();
   }
@@ -72,6 +84,7 @@ export function iniciarTour(ctx, paradas) {
   function parar() {
     ativo = false;
     clearTimeout(timer);
+    clearTimeout(chegada);
     cancelAnimationFrame(raf);
   }
   ir(0);

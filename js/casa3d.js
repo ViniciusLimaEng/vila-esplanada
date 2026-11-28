@@ -138,7 +138,15 @@ function faixa(ac, a, b, esp, z0, topo, passo = 0.1) {
   const n0 = variavel ? Math.max(1, Math.ceil(L / passo)) : 1;
   // cortes do acumulador (revestimento por faixa): em y (parede ao longo de y) e em z (lados da parede)
   const ts = Array.from({ length: n0 + 1 }, (_, k) => k / n0);
-  if (ac.cortesY && Math.abs(uy) > 0.5) for (const yc of ac.cortesY) { const t = (yc - a[1]) / (b[1] - a[1]); if (t > 0.002 && t < 0.998) ts.push(t); }
+  const eixo = Math.abs(uy) > Math.abs(ux) ? 1 : 0;
+  const fixo = 1 - eixo;
+  const faixas = (ac.faixas || []).filter(({ b }) =>
+    a[fixo] >= b[fixo] - esp / 2 - 0.15 && a[fixo] <= b[fixo + 2] + esp / 2 + 0.15);
+  const cortes = [...(eixo ? ac.cortesY || [] : []), ...faixas.flatMap(({ b }) => [b[eixo], b[eixo + 2]])];
+  for (const c of cortes) {
+    const t = (c - a[eixo]) / (b[eixo] - a[eixo]);
+    if (t > 1e-6 && t < 1 - 1e-6 && !ts.some((v) => Math.abs(v - t) < 1e-6)) ts.push(t);
+  }
   ts.sort((p, q) => p - q);
   const n = ts.length - 1;
   const S = [], T = [];
@@ -150,7 +158,11 @@ function faixa(ac, a, b, esp, z0, topo, passo = 0.1) {
   for (let k = 0; k < n; k++) {
     const [p, q] = [S[k], S[k + 1]], [tp, tq] = [T[k], T[k + 1]];
     if (tp <= z0 + 0.002 && tq <= z0 + 0.002) continue;
-    const zc = !variavel && ac.cortesZ ? [z0, ...ac.cortesZ.filter((z) => z > z0 + 0.002 && z < tp - 0.002), tp] : null;
+    const centro = (p[eixo] + q[eixo]) / 2;
+    const alturas = [...(ac.cortesZ || []), ...faixas.filter(({ b }) =>
+      centro >= b[eixo] && centro <= b[eixo + 2]).flatMap(({ z0, z1 }) => [z0, z1])];
+    const zc = !variavel && alturas.length ? [z0, ...[...new Set(alturas)].sort((a, b) => a - b)
+      .filter((z) => z > z0 + 1e-6 && z < tp - 1e-6), tp] : null;
     // R01 27/11: toda face com a normal para fora da alvenaria (o lado s=+1, o topo e a tampa final saiam invertidos:
     // a sombra se autoprojetava em hachura e a cor por face era lida do lado errado)
     for (const s of [1, -1]) {
@@ -204,74 +216,35 @@ function tubo(ac, a, b, w) {
 }
 
 export const COR_TELHA = '#b4532f';
-export const TELHA_UV = [0.33, 0.4]; // metros por unidade de UV da telha (largura, ao longo da agua)
-
-function texturaTelha() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = COR_TELHA;
-  g.fillRect(0, 0, 128, 128);
-  for (let r = 0; r < 4; r++) {
-    const y = r * 32;
-    const grad = g.createLinearGradient(0, y, 0, y + 32);
-    grad.addColorStop(0, 'rgba(255,255,255,0.10)');
-    grad.addColorStop(0.8, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.38)');
-    g.fillStyle = grad;
-    g.fillRect(0, y, 128, 32);
-    g.fillStyle = 'rgba(70,20,5,0.35)';
-    const off = r % 2 ? 16 : 0;
-    for (let x = off; x < 128; x += 32) g.fillRect(x, y, 3, 32);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function texturaGranito() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#1f3a2e'; // verde ubatuba
-  g.fillRect(0, 0, 64, 64);
-  let semente = 7; // gerador fixo: mesma textura sempre
-  const rnd = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  for (let i = 0; i < 260; i++) {
-    const v = 30 + Math.floor(rnd() * 70);
-    g.fillStyle = `rgba(${Math.floor(v * 0.5)},${v},${Math.floor(v * 0.7)},0.55)`;
-    g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 2, 1 + rnd() * 2);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 let _mats = null;
 export function materiais() {
   if (_mats) return _mats;
   const L = (cor, extra = {}) => new THREE.MeshLambertMaterial({ color: cor, side: THREE.DoubleSide, ...extra });
-  // R03: superficies que recebem textura (texturas.js) sao PBR; a cor chapada daqui e a reserva e a cor final
+  // Superficies que recebem textura (texturas.js) sao PBR; a cor chapada daqui e a reserva e a cor final
   const P = (cor, rug, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: rug, metalness: 0, side: THREE.DoubleSide, ...extra });
   const fachada = P(0xa9a9a5, 0.95);  // cor de reserva antes de carregar acabamentos.json
   const faixa = P(0x62666b, 0.95);   // faixa/detalhe em cinza mais escuro: barrado do muro da frente
   _mats = {
-    parede: P(0xffffff, 0.9, { vertexColors: true }), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
+    parede: P(0xffffff, 0.9, { vertexColors: true }), parede_interna: P(0xeef1f2, 0.9), ceramica_parede: P(0xf7f9f9, 0.72), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
     madeira: P(0x9a6034, 0.6), metal: L(0x3d4650), moldura: L(0x59636b),
-    portao: L(0x3d4650), portao_nervura: L(0x59636b), // R03: portoes com material proprio (mesmas cores), para as opcoes de acabamento
+    portao: P(0x3d4650, 0.75), portao_nervura: P(0x59636b, 0.75), medidores: P(0x3d4650, 0.76), // R03: portoes com material proprio (mesmas cores), para as opcoes de acabamento
     vidro: L(0xa6d8e8, { transparent: true, opacity: 0.35, depthWrite: false }),
-    forro: L(0xfbfbf8), calha: L(0x6b7178), calha_servico: L(0x6b7178), calha_encosto: L(0x6b7178), rufo: L(0xb4babe), granito: L(0xffffff, { map: texturaGranito() }), metalon: L(0x4c5159),
-    telha: P(0xffffff, 0.85, { map: texturaTelha() }), telha_sub: L(0x8a4a2c),
-    caixa: L(0x2f78b8), apoio: L(0x9c9c96), moveis: L(0xb8a58a),
+    forro: P(0xfbfbf8, 0.96), calha: P(0x6b7178, 0.78), calha_servico: P(0x6b7178, 0.78), calha_encosto: P(0x6b7178, 0.78), rufo: P(0xb4babe, 0.76), granito: P(0x1f3a2e, 0.4), metalon: L(0x4c5159),
+    telha: P(COR_TELHA, 0.96), telha_sub: L(0x8a4a2c),
+    caixa: L(0x2f78b8), apoio: P(0x9c9c96, 0.9), moveis: L(0xb8a58a),
     piso_porcelanato: P(COR_PISO.porcelanato, 0.5), piso_ceramica: P(COR_PISO.ceramica, 0.8), // 26/11: piso bege areia em tudo (garagem inclusive)
-     piso_concreto: L(COR_PISO.concreto), piso_grama: L(COR_PISO.grama),
-    lote: L(0xd9dccd),
-    rodape: L(0xd8cfbd), ralo: L(0xc9ced1), ralo_fundo: L(0x1d2226), alcapao: L(0xf3f3ef), alcapao_moldura: L(0xcfcfc9),
-    calcada: P(0xbdbab2, 0.95), rua: L(0x45484c), guia: L(0xa8a8a2), lixeira: L(0x15171a),
+     piso_concreto: P(COR_PISO.concreto, 0.95), piso_grama: P(COR_PISO.grama, 0.95),
+    lote: P(0xd9dccd, 0.95),
+    rodape: P(0xd8cfbd, 0.5), ralo: L(0xc9ced1), ralo_fundo: L(0x1d2226), alcapao: L(0xf3f3ef), alcapao_moldura: L(0xcfcfc9),
+    calcada: P(0xbdbab2, 0.95), rua: P(0x45484c, 0.95), guia: P(0xa8a8a2, 0.95), lixeira: L(0x15171a),
     muro_porta: L(0x6a737b), correio: L(0x8a2f26), varal: L(0xaeb4b8), arandela: L(0x2b2f33),
     lente: new THREE.MeshLambertMaterial({ color: 0xfff1cf, emissive: 0x000000, side: THREE.DoubleSide }),
+  };
+  // O forro branco recebe a luz indireta em luminancia; a luz direta continua respondendo ao modo noite.
+  _mats.forro.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `
+      irradiance = vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)));
+      #include <lights_fragment_end>`);
   };
   return _mats;
 }
@@ -433,7 +406,15 @@ export function construirCasa(d, opts = {}) {
   }
   const A = {};
   const ac = (nome) => (A[nome] ||= new Acum());
-  ac('parede').cortesZ = [0.83, 1.5];
+  for (const peca of [...construirMoveis(d, (nome) => (FORA.has(nome) ? Z_FORA : 0)).children]) sub.moveis.add(peca);
+  const faixas = sub.moveis.children.filter((o) => ['bancada', 'armario_baixo', 'tanque'].includes(o.name)).map((o) => {
+    const { bbox: b, ambiente } = o.userData;
+    // Acima do tampo modelado: bancada 0,84 m, borda do tanque 0,90 m.
+    const z0 = o.position.z + (o.name === 'tanque' ? 0.90 : 0.84);
+    return { b, z0, z1: z0 + 0.60, ambiente: d.ambientes.find((a) => a.nome === ambiente) };
+  });
+  for (const nome of ['parede', 'muro', 'mureta']) ac(nome).faixas = faixas;
+  ac('parede').cortesZ = [1.5, d.cobertura.forro_z];
   let boxWC = null; // box do W.C. (para o revestimento ceramico das paredes)
   // box do W.C.: parte do fundo alem da linha de moveis que cruza a largura toda (a mais afastada da porta)
   function achaBox() {
@@ -986,8 +967,8 @@ export function construirCasa(d, opts = {}) {
     if (trechos.length >= 2) {
       const meio = trechos[1];
       const mid = (meio[0] + meio[1]) / 2;
-      caixaMuro('padrao_energia', mid - 0.22, 0.40, 0.95, 1.55, M.metal, { tipo: 'padrao' });
-      caixaMuro('hidrometro', mid + 0.23, 0.22, 0.45, 0.75, M.metal, { tipo: 'hidrometro' });
+      caixaMuro('padrao_energia', mid - 0.22, 0.40, 0.95, 1.55, M.medidores, { tipo: 'padrao' });
+      caixaMuro('hidrometro', mid + 0.23, 0.22, 0.45, 0.75, M.medidores, { tipo: 'hidrometro' });
       const ult = trechos[trechos.length - 1];
       const caixa = caixaMuro('caixa_correio', (ult[0] + ult[1]) / 2, 0.30, 1.25, 1.50, M.correio, { tipo: 'correio' });
       adicionar(caixa, caixaGeo(0.012, 0.16, 0.012), M.metal, xf + 0.03, s * (ult[0] + ult[1]) / 2, 1.375); // fenda da correspondencia
@@ -1086,9 +1067,6 @@ export function construirCasa(d, opts = {}) {
     }
   }
 
-  // ---- moveis em volumes baixos (so polilinhas fechadas)
-  for (const peca of [...construirMoveis(d, (nome) => (FORA.has(nome) ? Z_FORA : 0)).children]) sub.moveis.add(peca);
-
   // ---- cobertura
   const cob = d.cobertura;
   /** Oitao (fechamento entre a agua principal e a da garagem): parede de verdade (acompanha o perfil do JSON), capa continua e contrarrufo. */
@@ -1168,17 +1146,20 @@ export function construirCasa(d, opts = {}) {
     const aY = sinal * 0, yFim = sinal * yMax;
     rufosParede({ a: [xc, aY], b: [xc, yFim], esp, base: 99, topo: (x, y) => zTopo(y), roofZ, cabeca: false, tipo: 'oitao', saida: { muro: new THREE.Group(), telhado: sub.rufo_telhado, pontas: saida.pontas }, mat: M.rufo });
   }
-  for (const ag of cob.aguas) {
+  for (const [indiceAgua, ag] of cob.aguas.entries()) {
     const pl = planoDe(ag.poligono_3d);
     const gl = Math.hypot(pl.a, pl.b) || 1;
     const hx = -pl.a / gl, hy = -pl.b / gl; // descida da agua
     const comp = Math.sqrt(1 + gl * gl);
+    // Fase distinta por pano, mantendo a direcao da fiada e o comprimento na agua.
+    const fase = (indiceAgua + (sinal < 0 ? 0.5 : 0)) * 0.618;
+    const offsetU = (fase % 1) * 2.9, offsetV = ((fase * 1.7) % 1) * 2.9;
     // R01 27/11: a borda da telha encostada no oitao morre 3 mm dentro da parede (so na malha): no plano da face externa
     // (plano_x) a espessura da telha aflorava como faixa cor de telha em diagonal na face cinza do oitao
     const pts = ag.poligono_3d.map((p) => { const f = (cob.fechamentos || []).find((g) => Math.abs(p[0] - g.plano_x) < 1e-3); return f ? [p[0] - 0.003, p[1], p[2]] : p; });
     const v2 = pts.map((p) => new THREE.Vector2(p[0], p[1]));
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2, [])) {
-      const uv = [i, j, k].map((q) => [(-hy * pts[q][0] + hx * pts[q][1]) / 0.33, ((hx * pts[q][0] + hy * pts[q][1]) * comp) / 0.4]);
+      const uv = [i, j, k].map((q) => [-hy * pts[q][0] + hx * pts[q][1] + offsetU, (hx * pts[q][0] + hy * pts[q][1]) * comp + offsetV]);
       ac('telha').tri(pts[i], pts[j], pts[k], uv.flat());
       ac('telha_sub').tri(...[i, j, k].map((q) => [pts[q][0], pts[q][1], pts[q][2] - TELHA_ESP]));
     }
@@ -1336,48 +1317,71 @@ export function construirCasa(d, opts = {}) {
     if (A[nome].vazio()) continue;
     const m = A[nome].mesh(M[nome]);
     m.name = nome;
-    if (nome === 'parede') pintarParedes(m.geometry);
-    destino[nome].add(m);
+    if (['parede', 'muro', 'mureta'].includes(nome)) revestir(m, nome, destino[nome]);
+    else destino[nome].add(m);
   }
   sub.metalon.visible = true;
   return raiz;
 
-  /** 26/11: cor por face das paredes: externas na cor da fachada; internas branco gelo; ceramica branca
-   * na faixa de 0,60 m acima da bancada e do tanque, no box do W.C. ate o forro e no resto do W.C. ate 1,50 m. */
-  function pintarParedes(geo) {
+  /** Separa os indices das faces por acabamento, sem sobrepor superficies na alvenaria. */
+  function revestir(m, nome, grupo) {
+    const geo = m.geometry;
     const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
-    const cExt = new THREE.Color(0xa9a9a5), cInt = new THREE.Color(0xeef1f2), cCer = new THREE.Color(0xf7f9f9);
-    const faixas = [];
-    for (const o of sub.moveis.children) if (o.name === 'bancada' || o.name === 'tanque') { const b = o.userData.bbox; faixas.push({ b, z0: 0.83, z1: 1.5 }); }
-    const wc = d.ambientes.find((a) => a.nome === 'W.C.');
+    const parede = nome === 'parede';
+    const cores = [new THREE.Color(0xa9a9a5), M.parede_interna.color, M.ceramica_parede.color];
     const col = new Float32Array(pos.count * 3);
-    const externas = []; // R03: vertices das faces externas (as opcoes de acabamento trocam so a cor delas)
-    for (let q = 0; q + 3 < pos.count; q += 4) { // cada quad tem 4 vertices proprios: cor pelo centro
-      let x = 0, y = 0, z = 0;
-      for (let k = 0; k < 4; k++) { x += pos.getX(q + k) / 4; y += pos.getY(q + k) / 4; z += pos.getZ(q + k) / 4; }
+    const indices = [[], [], []], externas = [];
+    const wc = d.ambientes.find((a) => a.nome === 'W.C.');
+    for (let q = 0; q + 3 < pos.count; q += 4) {
+      let x = 0, y = 0, z = 0, maxZ = -Infinity;
+      for (let k = q; k < q + 4; k++) {
+        x += pos.getX(k) / 4; y += pos.getY(k) / 4; z += pos.getZ(k) / 4;
+        maxZ = Math.max(maxZ, pos.getZ(k));
+      }
       const nx = nor.getX(q), ny = nor.getY(q);
-      let c = cExt;
+      let tipo = 0;
       if (Math.abs(nor.getZ(q)) < 0.5) {
         const px = x + nx * 0.06, py = y + ny * 0.06;
         if (emFechado(px, py)) {
-          c = cInt;
+          tipo = 1;
           if (wc && pip(px, py, wc.poligono)) {
             const noBox = boxWC && Math.abs(py) >= boxWC.yb - 0.02;
-            if (z <= (noBox ? PD : 1.5)) c = cCer;
-          }
-          for (const f of faixas) {
-            if (px >= f.b[0] - 0.1 && px <= f.b[2] + 0.1 && py >= f.b[1] - 0.1 && py <= f.b[3] + 0.1 && z >= f.z0 && z <= f.z1) c = cCer;
+            if (maxZ <= (noBox ? d.cobertura.forro_z : 1.5) + 1e-5) tipo = 2;
           }
         }
+        const eixo = Math.abs(nx) > Math.abs(ny) ? 1 : 0;
+        if (faixas.some(({ b, ambiente, z0, z1 }) => {
+          const t = eixo ? y : x, f = eixo ? px : py, k = 1 - eixo;
+          return ambiente && pip(px, py, ambiente.poligono) && z >= z0 && z <= z1
+            && t >= b[eixo] && t <= b[eixo + 2] && f >= b[k] - 0.15 && f <= b[k + 2] + 0.15;
+        })) tipo = 2;
       }
-      for (let k = 0; k < 4; k++) { col[(q + k) * 3] = c.r; col[(q + k) * 3 + 1] = c.g; col[(q + k) * 3 + 2] = c.b; }
-      if (c === cExt) externas.push(q, q + 1, q + 2, q + 3);
-      // R01 27/11: a parede geminada e desenhada pelas duas casas; a face do lado do vizinho recua 3 mm para nao disputar
-      // o mesmo plano com a face interna (branca) que o vizinho desenha ali (era a hachura cinza/branca nas paredes da divisa)
-      if ([0, 1, 2, 3].every((k) => sinal * pos.getY(q + k) < -0.02)) for (let k = 0; k < 4; k++) pos.setY(q + k, pos.getY(q + k) + sinal * 0.003);
+      indices[tipo].push(q, q + 1, q + 2, q, q + 2, q + 3);
+      if (parede) {
+        for (let k = q; k < q + 4; k++) cores[tipo].toArray(col, k * 3);
+        if (tipo === 0) externas.push(q, q + 1, q + 2, q + 3);
+        // Recua as faces da divisa geminada para evitar disputa de profundidade.
+        if ([0, 1, 2, 3].every((k) => sinal * pos.getY(q + k) < -0.02)) {
+          for (let k = q; k < q + 4; k++) pos.setY(k, pos.getY(k) + sinal * 0.003);
+        }
+      }
     }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.userData.externas = externas;
+    if (parede) {
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.userData.externas = externas;
+    }
+    geo.setIndex(indices[0]);
+    if (indices[0].length) grupo.add(m);
+    for (const [i, nome] of [[1, 'parede_interna'], [2, 'ceramica_parede']]) {
+      if (!indices[i].length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', pos);
+      g.setAttribute('normal', nor);
+      g.setIndex(indices[i]);
+      const face = new THREE.Mesh(g, M[nome]);
+      face.name = nome;
+      grupo.add(face);
+    }
   }
 }
 
