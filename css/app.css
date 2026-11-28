@@ -108,3 +108,5 @@ body[data-andando] .ferramentas, body[data-andando] #ferramentas3d, body[data-an
 .joy i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(31,111,139,.85); pointer-events: none; }
 body.limpo .joy { display: none !important; }
 @media (max-width: 480px) { .ferramentas { gap: 6px; } .ferramentas button { padding: 0 9px; font-size: 15px; } .andar .tour-botoes { width: auto; } .tour-botoes #tourAnt, .tour-botoes #tourProx { flex: 0 0 56px; } }
+
+.aviso-composicao { position: absolute; z-index: 2; left: 12px; bottom: 12px; margin: 0; padding: 6px 10px; border-radius: 4px; background: #202833; color: #fff; font-size: .8125rem; }

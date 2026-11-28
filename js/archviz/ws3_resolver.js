@@ -2,6 +2,7 @@
 // Prioridade da classificacao: userData.superficie > nome (chave do material, malha, pais) > heuristica (cor/normal/posicao).
 // Idempotente: material carimbado em userData.ws3 nao e refeito; rodar de novo (GLB tardio) nao duplica nada.
 import * as THREE from 'three';
+import { shaderAcabamento } from './ws3_acabamentos.js';
 
 export const SUPERFICIES = ['tecido', 'madeira', 'inox', 'granito', 'louca', 'vidro', 'metal_preto', 'aluminio', 'plastico',
   'polietileno', 'reboco', 'porcelanato', 'ceramica', 'concreto', 'grama', 'vegetacao', 'asfalto'];
@@ -58,11 +59,12 @@ function pedirTexturas(cat, id) {
     cat.ativos++;
     try {
       const loader = new THREE.TextureLoader();
-      for (const canal of ['cor', 'normal', 'rug']) {
+      for (const canal of ['cor', 'normal', 'rug', 'ao']) {
         const arq = d.arquivos[canal];
         if (!arq) continue;
         const t = await new Promise((ok, no) => loader.load(new URL(arq, cat.base).href, ok, undefined, () => no(new Error(arq))));
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.channel = 0;
         t.colorSpace = canal === 'cor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         if (cat.renderer) {
           t.anisotropy = Math.min(8, cat.renderer.capabilities.getMaxAnisotropy());
@@ -74,6 +76,8 @@ function pedirTexturas(cat, id) {
       e.estado = 'pronto';
       for (const lig of cat.ligacoes.get(id) || []) aplicarMapas(cat, lig.mat, lig.rec, e);
     } catch (err) {
+      for (const t of Object.values(e.tex)) t.dispose();
+      e.tex = {};
       e.estado = 'falha';
       cat.falhas.push('textura: ' + err.message);
     } finally {
@@ -95,38 +99,48 @@ function proxima(cat) {
 function aplicarMapas(cat, mat, rec, e) {
   const u = mat.userData.ws3u;
   const usarCor = rec.usar_cor !== false;
-  if (usarCor && e.tex.cor) mat.map = e.tex.cor;
-  if (e.tex.normal) { mat.normalMap = e.tex.normal; mat.normalScale.set(rec.relevo ?? 0.5, rec.relevo ?? 0.5); }
-  if (e.tex.rug) {
-    mat.roughnessMap = e.tex.rug;
-    mat.roughness = rec.rug_remap ? 1 : (rec.rug ?? 0.6) / Math.max(0.02, e.dados.rug_media);
+  const textura = (canal) => {
+    const mapa = e.tex[canal];
+    if (!mapa || !rec.rotacao) return mapa;
+    e.rotacionadas ??= new Map();
+    const chave = `${canal}|${rec.rotacao}`;
+    if (!e.rotacionadas.has(chave)) {
+      const orientada = mapa.clone();
+      orientada.rotation = rec.rotacao;
+      e.rotacionadas.set(chave, orientada);
+    }
+    return e.rotacionadas.get(chave);
+  };
+  if (usarCor && e.tex.cor) mat.map = textura('cor');
+  if (e.tex.normal) {
+    mat.normalMap = textura('normal');
+    mat.normalScale.setScalar(rec.relevo ?? 0.5);
   }
+  if (e.tex.rug) {
+    mat.roughnessMap = textura('rug');
+    mat.roughness = rec.rug_remap || rec.telha ? 1 : (rec.rug ?? 0.6) / Math.max(0.02, e.dados.rug_media);
+  }
+  // Tiles105 não tem AO próprio. O atlas de rugosidade marca as juntas no mesmo UV.
+  mat.aoMap = textura('ao') ?? (rec.ao_da_rugosidade ? textura('rug') : null);
+  mat.aoMapIntensity = rec.ao_intensidade ?? 0.45;
   u.uGanho.value = e.dados.ganho;
   u.uContraste.value = rec.contraste ?? 1;
   mat.needsUpdate = true;
   cat.aoMudar?.();
 }
 
-function gancho(mat) {
+function gancho(mat, rec) {
   if (mat.userData.ws3gancho) return;
   mat.userData.ws3gancho = true;
   const anterior = mat.onBeforeCompile;
-  const chave = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => chave() + '|ws3';
+  // Preserva o programa do gancho anterior, inclusive o reflexo R04 do granito.
+  const chave = mat.customProgramCacheKey();
+  const variante = JSON.stringify([rec.tingimento, rec.telha, rec.rejunte, rec.ao_da_rugosidade]);
+  mat.customProgramCacheKey = () => chave + '|ws3|' + variante;
   mat.onBeforeCompile = (sh, rend) => {
     anterior.call(mat, sh, rend);
-    const u = mat.userData.ws3u;
-    Object.assign(sh.uniforms, u);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uGanho;\nuniform float uContraste;\nuniform vec4 uRemap;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-#ifdef USE_MAP
-{ vec3 s = texture2D( map, vMapUv ).rgb * uGanho; diffuseColor.rgb = diffuse * clamp( 1.0 + ( s - 1.0 ) * uContraste, 0.0, 2.0 ); }
-#endif`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-#ifdef USE_ROUGHNESSMAP
-if ( uRemap.y > uRemap.x ) roughnessFactor = mix( uRemap.z, uRemap.w, clamp( ( texelRoughness.g - uRemap.x ) / ( uRemap.y - uRemap.x ), 0.0, 1.0 ) );
-#endif`);
+    Object.assign(sh.uniforms, mat.userData.ws3u);
+    sh.fragmentShader = shaderAcabamento(sh.fragmentShader, rec);
   };
 }
 
@@ -149,13 +163,9 @@ function aplicar(cat, mat, rec, chave) {
   if (mat.userData.ws3?.sig === sig) return;
   mat.userData.ws3 = { sig, chave };
   if (rec.vidro) {
-    if (cat.vidroModo === 'transmissao' && cat.man.vidro) {
+    if (cat.vidroModo === 'transmissao' && cat.man.vidro && !rec.fresnel_r04) {
       const v = cat.man.vidro;
       // A transmissao fisica compoe a cena capturada pelo renderer.
-      if (cat.fontes.c?.vidro === mat) {
-        mat.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
-        mat.color.setHex(0xffffff);
-      }
       Object.assign(mat, { transmission: v.transmission, roughness: v.roughness, ior: v.ior, thickness: v.thickness,
         opacity: 1, transparent: false, depthWrite: true });
       mat.needsUpdate = true;
@@ -172,7 +182,7 @@ function aplicar(cat, mat, rec, chave) {
   const r = rec.rug_remap;
   mat.userData.ws3u = { uGanho: { value: 1 }, uContraste: { value: rec.contraste ?? 1 },
     uRemap: { value: r ? new THREE.Vector4(r.de[0], r.de[1], r.para[0], r.para[1]) : new THREE.Vector4(0, 0, 0, 0) } };
-  gancho(mat);
+  gancho(mat, rec);
   const e = pedirTexturas(cat, rec.material);
   if (!cat.ligacoes.has(rec.material)) cat.ligacoes.set(rec.material, new Set());
   cat.ligacoes.get(rec.material).add({ mat, rec });
@@ -254,7 +264,7 @@ export function resolverMateriais(raiz, cat) {
   for (const [pref, obj] of Object.entries(cat.fontes || {})) for (const [k, m] of Object.entries(obj)) if (!chaves.has(m)) chaves.set(m, `${pref}.${k}`);
   const itens = [];
   raiz.traverse((o) => {
-    if (o.isMesh && o.material && !Array.isArray(o.material)) itens.push({ o, mat: o.material, ...classificar(cat, o, o.material, chaves) });
+    if (o.isMesh && o.userData.colisao !== false && o.material && !Array.isArray(o.material)) itens.push({ o, mat: o.material, ...classificar(cat, o, o.material, chaves) });
   });
   const porOrigem = { superficie: 0, nome: 0, heuristica: 0, nenhuma: 0 };
   const grupos = new Map(); // material -> Map(chave -> itens)

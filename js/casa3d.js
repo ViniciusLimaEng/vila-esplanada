@@ -1096,6 +1096,7 @@ export function construirCasa(d, opts = {}) {
   detalhes();
 
   // ---- forro de gesso (so no corpo fechado)
+  let recorteCalha;
   {
     const { forro_inclinado: faixa, forro_z: fz } = d.cobertura;
     const distancia = (p) => Math.abs(p[1]) - Math.abs(faixa.y_inicio);
@@ -1112,25 +1113,10 @@ export function construirCasa(d, opts = {}) {
       const contorno = a.poligono;
       if (a.nome !== faixa?.ambiente) { poligonoPlano(ac('forro'), contorno, () => fz); continue; }
       const inclinacao = (fz - faixa.z_muro) / distancia([0, faixa.y_muro]);
-      // A aba da calha fica oculta onde atravessa a face acabada do forro inclinado.
-      const xs = a.poligono.map(p => p[0]), ys = a.poligono.map(p => p[1]);
-      // O recorte entra 2 mm nas paredes nas pontas da calha.
-      const sala = new THREE.Vector4(Math.min(...xs) - 0.002, Math.min(...ys), Math.max(...xs) + 0.002, Math.max(...ys));
-      const plano = new THREE.Vector3(fz, Math.abs(faixa.y_inicio), inclinacao);
-      M.calha_encosto.onBeforeCompile = sh => {
-        sh.uniforms.limitesForro = { value: sala };
-        sh.uniforms.planoForro = { value: plano };
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCalha;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCalha = position;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>',
-          '#include <common>\nvarying vec3 vCalha;\nuniform vec4 limitesForro;\nuniform vec3 planoForro;')
-          .replace('#include <clipping_planes_fragment>', `
-          #include <clipping_planes_fragment>
-          vec2 p = vCalha.xy;
-          float teto = planoForro.x - planoForro.z * max(0.0, abs(p.y) - planoForro.y);
-          // Recua o recorte da calha 2 mm acima do gesso para evitar sobreposicao no encontro.
-          if (all(greaterThan(p, limitesForro.xy)) && all(lessThan(p, limitesForro.zw)) && vCalha.z < teto + 0.002) discard;
-          `);
+      const xs = contorno.map(p => p[0]);
+      recorteCalha = {
+        x0: Math.min(...xs) - 0.002, x1: Math.max(...xs) + 0.002,
+        yMuro: faixa.y_muro, yInicio: Math.abs(faixa.y_inicio), inclinacao, fz,
       };
       const alto = recorte(contorno, (p) => -distancia(p)), baixo = recorte(contorno, distancia);
       if (alto.length >= 3) poligonoPlano(ac('forro'), alto, () => fz);
@@ -1249,7 +1235,26 @@ export function construirCasa(d, opts = {}) {
     // V27/11: calha de encosto no muro lateral, so no trecho em que a agua principal chega ao muro abaixo do topo dele;
     // contrarrufo chumbado no muro (chapa na face + aba embutida) e avental sobre a telha
     const o = CALHA_SERVICO_LARG / 2, yi = ce.y - sinal * o;
-    faixa(ac('calha_encosto'), [ce.x0, yi], [ce.x1, yi], CALHA_SERVICO_LARG, ce.z - 0.08, ce.z + 0.02);
+    const base = ce.z - 0.08, topoCalha = ce.z + 0.02;
+    const desenharCalha = (x0, x1, y, largura) => {
+      if (x1 > x0 && largura > 0) faixa(ac('calha_encosto'), [x0, y], [x1, y], largura, base, topoCalha);
+    };
+    if (recorteCalha && Math.abs(ce.y - recorteCalha.yMuro) < 0.002 &&
+        ce.x1 > recorteCalha.x0 && ce.x0 < recorteCalha.x1) {
+      const { x0, x1, yInicio, inclinacao, fz } = recorteCalha;
+      const inicio = Math.max(ce.x0, x0), fim = Math.min(ce.x1, x1);
+      // Recorte real da aba sobre a Cozinha/Sala. Junto à face interna, o topo
+      // teria de descer abaixo da base para livrar o gesso em toda a faixa.
+      // Retém a seção junto ao muro cuja base já está 3 mm acima do forro.
+      const folga = 0.003;
+      const limite = yInicio + (fz - base + folga) / inclinacao;
+      const largura = Math.max(0, Math.min(CALHA_SERVICO_LARG, Math.abs(ce.y) - limite));
+      desenharCalha(ce.x0, inicio, yi, CALHA_SERVICO_LARG);
+      desenharCalha(inicio, fim, ce.y - sinal * largura / 2, largura);
+      desenharCalha(fim, ce.x1, yi, CALHA_SERVICO_LARG);
+    } else {
+      desenharCalha(ce.x0, ce.x1, yi, CALHA_SERVICO_LARG);
+    }
     const agE = cob.aguas.find((w) => w.nome === ce.agua), plE = planoDe(agE.poligono_3d);
     const zT = (y) => plE.a * ce.x0 + plE.b * y + plE.c + 0.006;
     const yf = ce.y - sinal * 0.004, ya = ce.y - sinal * CONTRA_AVENTAL;

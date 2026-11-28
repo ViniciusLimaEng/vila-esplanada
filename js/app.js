@@ -14,7 +14,7 @@ const CASAS = [
 ];
 const $ = (id) => document.getElementById(id);
 // Transferência adicional do pacote, com a variante Tiles105 da qualidade escolhida.
-const BYTES_WS1 = 45_045;
+const BYTES_WS1 = 45_045, BYTES_WS2 = 835_948;
 const BYTES_WS3 = { alta: 22_704_606, leve: 20_623_373 };
 async function escolherPacote(consulta, qualidade) {
   const pedido = consulta.get('pacote');
@@ -22,7 +22,7 @@ async function escolherPacote(consulta, qualidade) {
   const conexao = navigator.connection;
   const desktop = innerWidth > 900 && matchMedia('(pointer:fine)').matches;
   if (desktop && !conexao?.saveData && conexao?.type === undefined) return true;
-  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] + BYTES_WS1 });
+  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] + BYTES_WS1 + BYTES_WS2 });
 }
 
 const REFLEXO_NOITE = 0.02; // a noite o ceu quase nao reflete nos materiais lisos
@@ -158,39 +158,90 @@ async function iniciar3D() {
   controls.addEventListener('change', pedir);
   v3 = { THREE, renderer, scene, camera, controls, casas3d, c3, pedir, raiz, divisa, enquadrarCaixa: (...a) => app.enquadrarCaixa(...a) };
   const vigia = vigiarQuadros();
-  const qualidade = app.pos = { ativo: false, motivo: null, modo: null, media_ms: 0, quadros: 0 };
-  let pos = null, iniciandoPos = false, fimPos = null;
+  const diagnostico = app.pos = { ativo: false, motivo: null, modo: null, media_ms: 0, quadros: 0 };
+  const avisoComposicao = document.createElement('p');
+  avisoComposicao.id = 'avisoComposicao';
+  avisoComposicao.className = 'aviso-composicao';
+  avisoComposicao.setAttribute('role', 'status');
+  avisoComposicao.textContent = 'Composição indisponível neste dispositivo.';
+  avisoComposicao.hidden = true;
+  canvas.after(avisoComposicao);
+  let pos = null, ws2 = null, iniciandoPos = false, fimPos = null;
+  let falhouWs2 = false, encerrado = false, gesto = false;
   const consulta = new URLSearchParams(location.search);
+  const suportaComposicao = () => renderer.capabilities.isWebGL2 &&
+    renderer.extensions.has('EXT_color_buffer_float');
+  const perfilPos = () => innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
   let posPedido = consulta.get('pos') !== '0';
-  if (!posPedido) qualidade.motivo = 'manual';
+  if (!posPedido) diagnostico.motivo = 'manual';
   let paletaMudando = () => false;
   const ocupado = () => estado.tour ? 'tour' : estado.andar ? 'caminhada'
     : estado.aba !== '3d' ? 'planta' : paletaMudando() ? 'paleta' : null;
-  const podePos = () => posPedido && !ocupado() && app.texturas?.estado !== 'carregando';
+  const motivoPausa = () => ocupado() || (gesto ? 'gesto' : null)
+    || (app.texturas?.estado === 'carregando' ? 'upload' : null);
+  const querWs2 = () => app.archviz?.ws1 && !falhouWs2;
+  const registrarApoiosPos = (grupo) => {
+    if (!ws2) return;
+    ws2.adicionar([grupo]);
+    pedir();
+  };
+  // O carregador de um GLB tardio chama isto após anexá-lo ao grupo do lote.
+  app.registrarApoiosPos = registrarApoiosPos;
+  controls.addEventListener('start', () => { gesto = true; pedir(); });
+  controls.addEventListener('end', () => { gesto = false; pedir(); });
+
+  const descartarWs2 = () => {
+    canvas.removeEventListener('archviz-ws2-pronto', pedir);
+    ws2?.descartar();
+    ws2 = null;
+  };
   const agendarPos = () => {
-    if (!podePos() || pos || iniciandoPos) return;
+    if (iniciandoPos || ws2 || encerrado || motivoPausa()) return;
+    if (!querWs2() && (!posPedido || pos)) return;
     iniciandoPos = true;
-    // A primeira compilação fica fora da abertura do tour e dos uploads B1b.
     setTimeout(async () => {
       try {
-        if (!podePos()) return;
-        if (!renderer.capabilities.isWebGL2 || !renderer.extensions.has('EXT_color_buffer_float')) {
+        if (encerrado || motivoPausa()) return;
+        if (querWs2()) {
+          const { criarPosArchviz } = await import('./archviz/ws2_pos.js');
+          if (encerrado || motivoPausa() || !querWs2()) return;
+          pos?.dispose();
+          pos = null;
+          vigia.reiniciar();
+          ws2 = criarPosArchviz({ renderer, scene, camera, ambiente: app.archviz.ambiente, qualidade: perfilPos() });
+          registrarApoiosPos(raiz);
+          ws2.criarPoche(Object.values(casas3d).flatMap(casa =>
+            casa.getObjectByName('paredes').children.filter(o =>
+              ['parede', 'parede_interna', 'ceramica_parede'].includes(o.name))));
+          canvas.addEventListener('archviz-ws2-pronto', pedir);
+          diagnostico.modo = 'n8ao';
+          definirHemiWs2();
+          ajustarTamanho();
+        } else {
+          if (!posPedido || !suportaComposicao()) {
+            if (posPedido) {
+              fimPos = 'indisponivel';
+              posPedido = false;
+            }
+            return;
+          }
+          const SAOPass = await carregarSAO();
+          if (encerrado || motivoPausa() || !posPedido || querWs2()) return;
+          pos = criarPos(THREE, renderer, scene, camera, SAOPass);
+          diagnostico.modo = pos.modo;
+          avisoComposicao.hidden = true;
+        }
+      } catch {
+        if (querWs2()) {
+          descartarWs2();
+          falhouWs2 = true;
+        } else {
           fimPos = 'indisponivel';
           posPedido = false;
-          pedir();
-          return;
         }
-        const SAOPass = await carregarSAO();
-        if (!podePos()) return;
-        pos = criarPos(THREE, renderer, scene, camera, SAOPass);
-        qualidade.modo = pos.modo;
-        pedir();
-      } catch {
-        fimPos = 'indisponivel';
-        posPedido = false;
-        pedir();
       } finally {
         iniciandoPos = false;
+        pedir();
       }
     }, 300);
   };
@@ -200,43 +251,76 @@ async function iniciar3D() {
     vigia.reiniciar();
     pedir();
   };
+  v3.redimensionarPos = (w, h) => {
+    if (!ws2) return false;
+    ws2.atualizar({ qualidade: perfilPos() });
+    ws2.redimensionar(w, h);
+    return true;
+  };
+  const observadorTamanho = new ResizeObserver(() => { ajustarTamanho(); pedir(); });
+  observadorTamanho.observe($('quadro3d'));
+  window.addEventListener('pagehide', (evento) => {
+    if (evento.persisted || encerrado) return;
+    encerrado = true;
+    observadorTamanho.disconnect();
+    descartarWs2();
+    pos?.dispose();
+    pos = null;
+  });
   const laco = (t) => {
+    if (encerrado) return;
     requestAnimationFrame(laco);
     acab?.atualizar();
     agendarPos();
     if (!precisa) { vigia.reiniciar(); return; }
     precisa = false;
     seguirNoite();
-    let ativo = !!pos && podePos();
-    if (ativo && vigia.amostrar(t)) {
-      qualidade.media_ms = Math.round(vigia.media * 10) / 10;
+    const pausa = ws2 ? motivoPausa() : ocupado();
+    let permitido = posPedido && !pausa && app.texturas?.estado !== 'carregando'
+      && (ws2 ? ws2.disponivel : !!pos);
+    if (permitido && vigia.amostrar(t)) {
+      diagnostico.media_ms = Math.round(vigia.media * 10) / 10;
       fimPos = 'tempo_de_quadro';
-      posPedido = ativo = false;
-      pos.dispose();
+      posPedido = permitido = false;
+      pos?.dispose();
       pos = null;
     }
-    if (ativo) {
-      try {
+    let ativo = false, apresentou = false;
+    try {
+      if (ws2) {
+        ws2.atualizar({ interagindo: !permitido, noite: app.noite, telhado: v3.telhadoVisivel, qualidade: perfilPos() });
+        ativo = ws2.render();
+        apresentou = true;
+        Object.assign(diagnostico, ws2.configuracao());
+      } else if (permitido) {
         pos.render();
-        qualidade.quadros++;
-        qualidade.media_ms = Math.round(vigia.media * 10) / 10;
-      } catch {
-        pos.dispose();
+        ativo = apresentou = true;
+      }
+    } catch {
+      if (ws2) {
+        descartarWs2();
+        falhouWs2 = true;
+        avisoComposicao.hidden = false;
+      } else {
+        pos?.dispose();
         pos = null;
         fimPos = 'indisponivel';
-        posPedido = ativo = false;
+        posPedido = false;
       }
     }
-    if (!ativo) {
+    if (!apresentou) renderer.render(scene, camera);
+    if (ativo) {
+      diagnostico.quadros++;
+      diagnostico.media_ms = Math.round(vigia.media * 10) / 10;
+    } else {
       vigia.reiniciar();
-      renderer.render(scene, camera);
     }
-    qualidade.ativo = ativo;
-    qualidade.motivo = fimPos || (posPedido ? ocupado() : 'manual');
+    if (ws2) avisoComposicao.hidden = ws2.disponivel;
+    diagnostico.ativo = ativo;
+    diagnostico.motivo = ws2 && !ws2.disponivel ? 'indisponivel' : fimPos || (posPedido ? pausa : 'manual');
     atualizarRotulos();
     app.renderizou = true;
   };
-  new ResizeObserver(() => { ajustarTamanho(); pedir(); }).observe($('quadro3d'));
   // T9: projecao em tela, camera, rotulos sobre pontos 3D, titulo da vista e enquadramento de caixas
   const rotulosAtivos = [];
   const atualizarRotulos = () => {
@@ -379,7 +463,15 @@ async function iniciar3D() {
     pedir();
   };
   // R03: noite = ceu escuro, sol apagado e os pontos de luz quente das luminarias (noite.js); de dia nada disso existe
-  const COR_CEU_NOITE = 0x0a1020, HEMI_DIA = [hemi.color.getHex(), hemi.groundColor.getHex()], HEMI_NOITE = [0x7f93c2, 0x23252e];
+  const COR_CEU_NOITE = 0x0a1020, HEMI_NOITE = [0x7f93c2, 0x23252e];
+  let HEMI_DIA = [hemi.color.getHex(), hemi.groundColor.getHex()];
+  function definirHemiWs2() {
+    HEMI_DIA = [0xdbeafe, 0xe7dccb];
+    if (!app.noite) {
+      hemi.color.set(HEMI_DIA[0]);
+      hemi.groundColor.set(HEMI_DIA[1]);
+    }
+  }
   const noite = criarNoite({ THREE, raiz, casas: dados, casas3d, roofZ });
   const ref = new THREE.Vector3();
   function seguirNoite() { // as luzes acompanham o ponto de interesse: o alvo na orbita/tour, a propria camera ao caminhar
@@ -472,7 +564,7 @@ async function iniciar3D() {
   app.definirSol(9, 23, 10);
   if (consulta.get('pacote') === 'leve' || consulta.get('tex') === '0') obterAcabamentos();
   requestAnimationFrame(laco);
-  const qualidadePbr = innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
+  const qualidadePbr = perfilPos();
   const prepararWs1 = async () => {
     const [{ criarMoveisArchviz, acabarCaixa }, { criarGuarnicoes, criarRodapes }, { criarDecoracao }] =
       await Promise.all([
@@ -490,19 +582,20 @@ async function iniciar3D() {
         qualidade, moveis, material: mats.rodape, vaoPassagem: casa.getObjectByName('porta_passagem')?.userData,
       });
       const guarnicoes = criarGuarnicoes(d, { qualidade });
-      const decoracao = criarDecoracao(d, { qualidade, moveis });
       const caixa = casa.getObjectByName('caixa_dagua');
       return {
         removerAntigos: () => casa.remove(moveisAntigos, rodapesAntigos),
-        instalar: () => {
+        instalar: (ambiente) => {
+          const decoracao = criarDecoracao(d, { qualidade, moveis, ambiente });
           casa.add(moveis, rodapes, guarnicoes, decoracao);
+          registrarApoiosPos(casa);
           acabarCaixa(caixa, { qualidade });
         },
       };
     });
   };
   const instalarWs1 = (casas) => {
-    for (const casa of casas) casa.instalar();
+    for (const casa of casas) casa.instalar(app.archviz.ambiente);
     app.archviz.ws1 = true;
     mostrarTelhado3D(estado.telhado || !!estado.andar);
   };
@@ -548,28 +641,31 @@ async function iniciar3D() {
       const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }, casasWs1] = await Promise.all([
         import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'), prepararWs1(),
       ]);
-      const ambiente = await carregarAmbiente(renderer);
+      // O PMREM e a transmissão também usam buffers que exigem o suporte do perfil completo.
+      const suportaHdr = suportaComposicao();
+      const ambiente = suportaHdr ? await carregarAmbiente(renderer) : null;
       const catalogo = await carregarCatalogoPbr({
-        renderer, fontes: { c: mats, m: matsMoveis }, qualidade: qualidadePbr, vidroModo: 'transmissao',
+        renderer, fontes: { c: mats, m: matsMoveis }, qualidade: qualidadePbr,
+        vidroModo: suportaHdr ? 'transmissao' : 'legado',
       });
       app.archviz = { pacote: 'completo', qualidade: qualidadePbr, catalogo };
       // Retira os grupos legados sem dar dispose: chuveiros podem compartilhar geometria.
       for (const casa of casasWs1) casa.removerAntigos();
       if (!catalogo.man) {
         instalarWs1(casasWs1);
-        ambiente.descartar();
+        ambiente?.descartar();
         Object.assign(app.texturas, { estado: 'falhou', falhas: catalogo.falhas });
         return;
       }
       app.archviz.ambiente = ambiente;
-      scene.environment = ambiente.env;
+      scene.environment = ambiente?.env ?? null;
       try {
         resolverMateriais(raiz, catalogo);
       } finally {
         instalarWs1(casasWs1);
       }
       const resumo = app.archviz.resumo = resolverMateriais(raiz, catalogo);
-      mats.vidro.envMap = ambiente.env;
+      mats.vidro.envMap = ambiente?.env ?? null;
       obterAcabamentos();
 
       const reflexoDia = 0.12;
@@ -579,7 +675,7 @@ async function iniciar3D() {
         [matsMoveis.louca_fundo, 1.3], [matsMoveis.inox, 2.7], [matsMoveis.cromado, 4],
       ]);
       const refletivos = new Set();
-      raiz.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial) refletivos.add(o.material); });
+      raiz.traverse((o) => { if (o.isMesh && o.material?.isMeshStandardMaterial && o.name !== 'reflexo_espelho') refletivos.add(o.material); });
       const reflexo = (intensidade) => {
         for (const mat of refletivos) mat.envMapIntensity = intensidade * (vidroEPolidos.get(mat) ?? 1);
         pedir();
@@ -619,7 +715,7 @@ async function iniciar3D() {
         }
       } catch (erro) {
         app.texturas.erroPacote = String(erro);
-        if (app.archviz?.ambiente) {
+        if (app.archviz?.ws1 || app.archviz?.ambiente) {
           app.texturas.estado = 'falhou';
           app.texturas.falhas.push('materiais');
           pedir();
@@ -650,9 +746,9 @@ function ajustarTamanho() {
   const el = $('quadro3d');
   const w = el.clientWidth, h = el.clientHeight;
   if (!w || !h) return;
-  v3.renderer.setSize(w, h, false);
   v3.camera.aspect = w / h;
   ajustarCampo();
+  if (!v3.redimensionarPos(w, h)) v3.renderer.setSize(w, h, false);
 }
 
 // R02 27/11: no tour em tela retrato (celular) o campo vertical de 42 graus da so ~25 graus de largura e a parada mostrava
@@ -690,6 +786,7 @@ function mostrarTelhado3D(on) {
   if (!v3) return;
   const { renderer, c3, casas3d, divisa, pedir } = v3;
   c3.alternarTelhado([...Object.values(casas3d), divisa], on);
+  v3.telhadoVisivel = on;
   if (app.archviz?.ws1) {
     const caixaVisivel = estado.telhado || (estado.modo === 'engenharia' &&
       !!(estado.camadas?.hidro || estado.camadas?.cobertura));

@@ -478,6 +478,9 @@
    "relevo": 0.18,
    "uv_mundo": true,
    "contraste": 0.66,
+   "rotacao": 1.5707963267948966,
+   "tingimento": true,
+   "ao_intensidade": 0.12,
    "rug": 0.45
   },
   "inox": {
@@ -512,7 +515,8 @@
   "vidro": {
    "material": null,
    "classe": "fisico",
-   "vidro": true
+   "vidro": true,
+   "fresnel_r04": true
   },
   "metal_preto": {
    "material": null,
@@ -567,6 +571,8 @@
   "porcelanato": {
    "material": "Tiles105",
    "metros": 6.4,
+   "ao_da_rugosidade": true,
+   "ao_intensidade": 0.18,
    "relevo": 0.4,
    "metal": 0,
    "rug_remap": {
@@ -589,7 +595,8 @@
   },
   "ceramica:parede": {
    "material": "Tiles105",
-   "metros": 4.8,
+   "metros": 1.2,
+   "rejunte": {"pecas": 2, "placas_fonte": 8, "margem_fonte": 0.08, "espessura": 0.009, "tom": 0.67},
    "relevo": 0.3,
    "metal": 0,
    "rug_remap": {
@@ -602,7 +609,7 @@
      0.85
     ]
    },
-   "escala_nota": "8 placas x 0,60 m"
+   "escala_nota": "2 placas x 0,60 m"
   },
   "ceramica:telha": {
    "material": "RoofingTiles014A",
@@ -610,7 +617,9 @@
    "relevo": 0.92,
    "contraste": 0.48,
    "uv_original": true,
-   "rug": 0.7
+   "telha": true,
+   "ao_intensidade": 0.38,
+   "rug": 0.96
   },
   "concreto": {
    "material": "concrete_pavement",

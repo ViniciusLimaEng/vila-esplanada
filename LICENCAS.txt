@@ -18,3 +18,15 @@ Plaster003 | ambientcg.com/a/Plaster003 | CC0 1.0
 
 Plastic013A | ambientcg.com/a/Plastic013A | CC0 1.0
   padrao: zip sha256 df2bd7a76a4f8269249f7dfeb5105fbc60ce4d462095fe0e81abe95824947c67 (26490010 bytes) -> plastic013a_2k_cor.jpg, plastic013a_2k_normal.jpg, plastic013a_2k_rug.jpg
+
+WS2 · Dependências do pacote completo
+
+postprocessing 6.35.6 | Zlib | github.com/pmndrs/postprocessing | registry.npmjs.org/postprocessing/-/postprocessing-6.35.6.tgz | vendor/postprocessing/index.js, vendor/postprocessing/LICENSE.md
+O intervalo de peer de Three é >= 0.152.0 e < 0.167.0. O ESM e a licença vieram do tarball publicado. As tabelas SMAA estão embutidas no ESM.
+SHA-256 do ESM local EA585F621EA5F66335E3546CCC1715B54957A54595EEAF1353F39D5952E2DC8B.
+
+n8ao 1.9.6 | CC0-1.0 | github.com/N8python/n8ao | registry.npmjs.org/n8ao/-/n8ao-1.9.6.tgz | vendor/n8ao/N8AO.js, vendor/n8ao/LICENSE
+O LICENSE e a seção License do README publicados no tarball declaram CC0-1.0. O campo license do package.json declara ISC e a missão cita MIT. A licença distribuída é a reproduzida em vendor/n8ao/LICENSE.
+Os peers são three >= 0.137 e postprocessing >= 6.30.0. A cópia local resolve postprocessing pelo vendor, aponta Pass.js para three/addons/ do importmap r160 e remove a referência ao sourcemap.
+SHA-256 do ESM local 05C1CCED91780F6BF42252BFC6C95B756C076B0BBD35A7D5CF229EDF196BA73A.
+

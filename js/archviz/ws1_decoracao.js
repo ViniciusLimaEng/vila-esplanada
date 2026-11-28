@@ -52,18 +52,25 @@ export function criarDecoracao(dadosCasa, opcoes = {}) {
     const A = ambDe(ab.centro[0] + lado * n[0] * 0.5, ab.centro[1] + lado * n[1] * 0.5);
     if (!/^(Quarto|Cozinha)/.test(A.nome)) continue;
     const W = ab.largura + 0.5, H = 2.35, seg = c.leve ? 12 : 40;
-    const geo = new THREE.PlaneGeometry(W, H, seg, 1);
-    const pos = geo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, 0.025 * Math.sin(pos.getX(i) / W * Math.PI * 2 * 6)); // pregas
-    geo.rotateX(Math.PI / 2); // plano XZ, pregas em y
     const sub = new THREE.Group();
     sub.name = 'cortina';
     // face interna da parede: eixo da hospedeira + esp/2 pelo lado de dentro (centro do desenho ja fica sobre a face)
     sub.position.set(ab.centro[0] + lado * n[0] * 0.1, ab.centro[1] + lado * n[1] * 0.1, 0);
     sub.rotation.z = ab.angulo;
-    const m = new THREE.Mesh(geo, X.cortina);
-    m.position.z = 0.1 + H / 2; m.userData.superficie = 'tecido';
-    sub.add(m);
+    const larguraFolha = Math.min(0.36, ab.largura * 0.25);
+    const geo = new THREE.PlaneGeometry(larguraFolha, H, seg, 1);
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      pos.setZ(i, 0.025 * Math.sin(pos.getX(i) / larguraFolha * Math.PI * 8));
+    }
+    geo.rotateX(Math.PI / 2);
+    geo.computeVertexNormals();
+    for (const ladoFolha of [-1, 1]) {
+      const m = new THREE.Mesh(geo, X.cortina);
+      m.position.set(ladoFolha * (W - larguraFolha) / 2, 0, 0.1 + H / 2);
+      m.userData.superficie = 'tecido';
+      sub.add(m);
+    }
     c.rb(sub, X.trilho, W + 0.1, 0.02, 0.02, 0, 0, 2.47, 0.005);
     sub.userData = { tipo: 'cortina', abertura: ab.id };
     g.add(sub);
@@ -95,8 +102,17 @@ export function criarDecoracao(dadosCasa, opcoes = {}) {
     const [W, D] = dim(o), p = naParede(o, D);
     if (!p) continue;
     const sub = new THREE.Group(); sub.name = 'espelho_wc'; sub.position.set(p[0], p[1], 0); sub.rotation.z = o.rotation.z; sub.userData = { tipo: 'espelho', ilustrativo: true };
-    c.rb(sub, X.moldura_preta, Math.min(W * 0.8, 0.6), 0.016, 0.8, 0, 0.008, 1.05, 0.004);
-    c.rb(sub, X.espelho, Math.min(W * 0.8, 0.6) - 0.03, 0.004, 0.77, 0, 0.018, 1.065, 0);
+    const material = X.espelho.clone();
+    material.color.set(0xf1f4f5);
+    material.envMap = opcoes.ambiente?.env ?? null;
+    material.envMapIntensity = 0.9;
+    material.metalness = material.envMap ? 0.68 : 0.18;
+    material.roughness = 0.12;
+    c.rb(sub, X.moldura_preta, 0.50, 0.012, 0.70, 0, 0.012, 1.12, 0.003);
+    const face = c.rb(sub, material, 0.482, 0.003, 0.682, 0, 0.019, 1.129, 0);
+    face.name = 'reflexo_espelho';
+    face.userData.superficie = 'vidro';
+    face.userData.varianteSuperficie = 'opaco';
     c.rb(sub, X.toalha2, 0.28, 0.02, 0.4, Math.min(W * 0.8, 0.6) / 2 + 0.2, 0.012, 1.0, 0.008);
     g.add(sub);
   }
