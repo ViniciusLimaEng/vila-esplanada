@@ -3,7 +3,7 @@ import { montarParadas, iniciarTour } from './tour.js';
 import { posicaoSol } from './sol.js';
 import { criarCaminhada } from './caminhar.js';
 import { criarNoite } from './noite.js';
-import { luzDia } from './luz-r04.js';
+import { luzDia, luzNoite } from './luz-r04.js';
 import { carregarSAO, criarPos, vigiarQuadros } from './pos-r04.js';
 import { PALETAS, criarAcabamentos } from './paletas.js';
 
@@ -223,11 +223,11 @@ async function iniciar3D() {
     atualizarRotulos();
     app.renderizou = true;
   };
-  new ResizeObserver(() => { ajustarTamanho(); pedir(); }).observe($('vista3d'));
+  new ResizeObserver(() => { ajustarTamanho(); pedir(); }).observe($('quadro3d'));
   // T9: projecao em tela, camera, rotulos sobre pontos 3D, titulo da vista e enquadramento de caixas
   const rotulosAtivos = [];
   const atualizarRotulos = () => {
-    const el = $('vista3d'), w = el.clientWidth, h = el.clientHeight;
+    const el = $('quadro3d'), w = el.clientWidth, h = el.clientHeight;
     for (const r of rotulosAtivos) {
       const p = projetar(...r.ponto);
       r.el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
@@ -381,11 +381,12 @@ async function iniciar3D() {
     hemi.color.set(HEMI_NOITE[0]);
     hemi.groundColor.set(HEMI_NOITE[1]);
     hemi.intensity = 0.3;
-    c3.acenderArandelas(casasLista(), true, 4.2);
+    c3.acenderArandelas(casasLista(), true, 3.5);
   }
   app.noite = false;
   app.definirNoite = (on) => {
     app.noite = !!on;
+    luzNoite.value = Number(app.noite);
     noite.definir(app.noite);
     if ($('solNoite').checked !== app.noite) $('solNoite').checked = app.noite;
     $('solData').disabled = $('solHora').disabled = app.noite;
@@ -495,7 +496,7 @@ async function iniciar3D() {
 
 function ajustarTamanho() {
   if (!v3) return;
-  const el = $('vista3d');
+  const el = $('quadro3d');
   const w = el.clientWidth, h = el.clientHeight;
   if (!w || !h) return;
   v3.renderer.setSize(w, h, false);
@@ -508,7 +509,7 @@ function ajustarTamanho() {
 const CAMPO = 42, CAMPO_TOUR_RETRATO = 74, CAMPO_ANDAR = 62;
 function ajustarCampo() {
   if (!v3) return;
-  const retrato = v3.camera.aspect < 1;
+  const retrato = matchMedia('(orientation: portrait)').matches;
   v3.camera.fov = estado.andar ? (retrato ? CAMPO_TOUR_RETRATO : CAMPO_ANDAR) : estado.tour && retrato ? CAMPO_TOUR_RETRATO : CAMPO;
   v3.camera.updateProjectionMatrix();
   v3.pedir();
@@ -528,8 +529,7 @@ const S = (x, y, z) => [x, z, -y];
 function enquadrar() {
   const sel = selecionadas();
   const ys = sel.flatMap((c) => c.dados.lote_poly.map((p) => p[1]));
-  const larg = $('vista3d').clientWidth || 1, alt = $('vista3d').clientHeight || 1;
-  const vertical = larg < alt;
+  const vertical = matchMedia('(orientation: portrait)').matches;
   v3.enquadrarCaixa([0, Math.min(...ys), -0.1], [22.5, Math.max(...ys), 5.1], vertical ? [1, -0.45] : [0.12, -1], vertical ? 38 : 33, 0.8);
   app.titulo(sel.length > 1 ? 'Vista geral · Casa 1 e Casa 2' : `Vista geral · ${sel[0].rotulo}`);
   app.rotular([]);
@@ -602,20 +602,29 @@ function comecarTour() {
     posicaoCamera: (p) => {
       if (p.nome === 'W.C.') { // T9 (P2): camera dentro do W.C., sob a estrutura, voltada para as loucas e o box
         const s = p.cy < 0 ? -1 : 1, [x0, x1, y0, y1] = p.caixa, lo = s > 0 ? y0 : -y1, hi = s > 0 ? y1 : -y0;
-        return { pos: S(x0 + 0.12, s * (lo + 0.15), 2.2), alvo: S(x1 - 0.1, s * (lo + (hi - lo) * 0.55), 0.55) }; // louças na parede leste
+        return { pos: S(x0 + 0.13, s * (lo + 0.15), 2.28), alvo: S(x1 - 0.38, s * (lo + (hi - lo) * 0.49), 0.48) };
       }
       // R01 27/11: camera DENTRO do ambiente anunciado, abaixo do topo das paredes, mirando o centro dele. Candidatos: os cantos
       // e o meio dos lados da caixa (recuados da parede); fica o de vista mais livre ate o alvo. No celular (retrato, campo
       // estreito) a preferencia e olhar ao longo do lado maior. O alvo desce nos ambientes pequenos para manter a distancia
       // minima do OrbitControls (2 m) sem empurrar a camera para fora.
       const [x0, x1, y0, y1] = p.caixa, Z = 2.3;
+      if (p.nome === 'Cozinha/Sala') {
+        const bancada = app.grupos[p.lote].getObjectByName('moveis').getObjectByName('bancada');
+        if (bancada) {
+          // Põe centro e cuba na mesma direção, a partir do lado oposto da bancada.
+          const x = p.cx + (p.cx - bancada.position.x) * 1.2;
+          const y = bancada.position.y > p.cy ? y0 + 0.26 : y1 - 0.26;
+          return { pos: S(x, y, Z), alvo: S(p.cx, p.cy, 1.02) };
+        }
+      }
       const mx = Math.min(0.3, (x1 - x0) * 0.3), my = Math.min(0.3, (y1 - y0) * 0.3);
       const cantos = [[x0 + mx, y0 + my], [x0 + mx, y1 - my], [x1 - mx, y0 + my], [x1 - mx, y1 - my]];
       const pontas = x1 - x0 >= y1 - y0 ? [[x0 + mx, p.cy], [x1 - mx, p.cy]] : [[p.cx, y0 + my], [p.cx, y1 - my]];
       const dentro = ([x, y]) => { let d = false; const q = p.poligono;
         for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < ((q[j][0] - q[i][0]) * (y - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) d = !d;
         return d; };
-      const retrato = v3.camera.aspect < 1;
+      const retrato = matchMedia('(orientation: portrait)').matches;
       // R02 27/11: em retrato o campo do tour ja e largo (ajustarCampo); entram tambem os meios dos outros dois lados e,
       // entre as vistas livres, fica a de maior profundidade na altura do olho (em vez de encarar o muro mais proximo).
       const outras = x1 - x0 >= y1 - y0 ? [[p.cx, y0 + my], [p.cx, y1 - my]] : [[x0 + mx, p.cy], [x1 - mx, p.cy]];
@@ -685,6 +694,7 @@ function comecarCaminhar() {
   v3.raiz.updateMatrixWorld(true);
   const ctl = criarCaminhada({
     dados: c.dados,
+    entradaObliqua: c.lote === '03A',
     nivel: (x, y) => { raio.set(de.set(...S(x, y, 1.5)), baixo); const h = raio.intersectObjects(pisos, false)[0]; return h ? h.object.userData.nivel : null; },
     aoMover: (p) => {
       const ci = Math.cos(p.inclina);

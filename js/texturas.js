@@ -102,6 +102,11 @@ float pesoRejunte(vec2 uv) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <' + chunk + '>', src);
       }
     }
+    if (e.nome === 'mdf') sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      // As superfícies horizontais recebem mais luz fria do céu do que as portas.
+      float horizontal = smoothstep(0.15, 0.9, abs(inverseTransformDirection(normal, viewMatrix).y));
+      outgoingLight *= mix(vec3(0.90, 0.82, 0.68), vec3(0.78, 0.65, 0.48), horizontal);
+      #include <opaque_fragment>`);
     if (telha) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.93, 1.0, roughnessFactor);');
   };

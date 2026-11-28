@@ -29,17 +29,23 @@
       <p>Veja a planta na aba Planta.</p>
     </div>
   <section id="vista3d" class="vista">
-    <canvas id="tela3d"></canvas>
-    <div class="ferramentas" id="ferramentas3d">
-      <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
-      <button type="button" id="btnTour">Tour</button>
-      <button type="button" id="btnCalhas">Calhas</button>
-      <button type="button" id="btnCaminhar">Caminhar</button>
-      <select id="selAcab" aria-label="Opção de acabamento"></select>
+    <div class="cabecalho-3d">
+      <div class="ferramentas" id="ferramentas3d">
+        <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
+        <button type="button" id="btnTour">Tour</button>
+        <button type="button" id="btnCalhas">Calhas</button>
+        <button type="button" id="btnCaminhar">Caminhar</button>
+        <select id="selAcab" aria-label="Opção de acabamento"></select>
+      </div>
+      <div class="estado-vista">
+        <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
+        <div id="nomeOpcao" class="nome-opcao" role="status" hidden></div>
+      </div>
     </div>
-    <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
-    <div id="rotulos3d" class="rotulos3d" aria-hidden="true"></div>
-    <div id="nomeOpcao" class="nome-opcao" role="status" hidden></div>
+    <div id="quadro3d" class="quadro-3d">
+      <canvas id="tela3d"></canvas>
+      <div id="rotulos3d" class="rotulos3d" aria-hidden="true"></div>
+    </div>
     <div class="sol" id="painelSol">
       <button type="button" id="btnSol" aria-expanded="false" aria-controls="solCorpo">Sol</button>
       <div class="sol-corpo" id="solCorpo" hidden>

@@ -1,6 +1,7 @@
 import { centroide } from './planta.js';
 
 export const luzDia = { value: 1 };
+export const luzNoite = { value: 0 };
 
 // Atribui a cada face as fontes do seu cômodo, isolando os outros ambientes.
 export function fontesInternas(dados, roofZ, dentro) {
@@ -12,7 +13,14 @@ export function fontesInternas(dados, roofZ, dentro) {
       const dx = -Math.sin(porta.angulo) * 0.16, dy = Math.cos(porta.angulo) * 0.16;
       return [-1, 1].some(s => dentro(porta.centro[0] + s * dx, porta.centro[1] + s * dy, a.poligono));
     }).map(a => [...a.centro, a.peitoril + a.altura * 0.55, Math.min(1, a.largura * a.altura)]);
-    return { poligono: a.poligono, ponto: [x, y, z], aberturas };
+    const xs = a.poligono.map(p => p[0]), ys = a.poligono.map(p => p[1]);
+    const faixa = dados.cobertura.forro_inclinado;
+    const inclinado = faixa?.ambiente === a.nome;
+    return {
+      poligono: a.poligono, ponto: [x, y, z], aberturas,
+      limites: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      teto: [dados.cobertura.forro_z, inclinado ? Math.abs(faixa.y_inicio) : 0, inclinado ? faixa.inclinacao : 0],
+    };
   });
 
   return (x, y) => salas.find(a => dentro(x, y, a.poligono));
@@ -21,6 +29,7 @@ export function fontesInternas(dados, roofZ, dentro) {
 export function atributosLuz(THREE, geo, fonte, verticesPorFace, deslocar = false) {
   const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
   const plafons = new Float32Array(pos.count * 3);
+  const limites = new Float32Array(pos.count * 4), tetos = new Float32Array(pos.count * 3);
   const aberturas = Array.from({ length: 4 }, () => new Float32Array(pos.count * 4));
   for (let i = 0; i < pos.count; i += verticesPorFace) {
     let x = 0, y = 0;
@@ -32,11 +41,15 @@ export function atributosLuz(THREE, geo, fonte, verticesPorFace, deslocar = fals
     if (!sala) continue;
     for (let j = i; j < i + verticesPorFace; j++) {
       plafons.set(sala.ponto, j * 3);
+      limites.set(sala.limites, j * 4);
+      tetos.set(sala.teto, j * 3);
       for (let k = 0; k < Math.min(sala.aberturas.length, aberturas.length); k++) {
         aberturas[k].set(sala.aberturas[k], j * 4);
       }
     }
   }
+  geo.setAttribute('limitesComodo', new THREE.BufferAttribute(limites, 4));
+  geo.setAttribute('tetoComodo', new THREE.BufferAttribute(tetos, 3));
   geo.setAttribute('pontoComodo', new THREE.BufferAttribute(plafons, 3));
   for (const [i, abertura] of aberturas.entries()) {
     geo.setAttribute('aberturaComodo' + i, new THREE.BufferAttribute(abertura, 4));
@@ -47,23 +60,29 @@ export function iluminarAcabamento(mat, forro = false) {
   mat.customProgramCacheKey = () => forro ? 'r04-luz-forro' : 'r04-luz-parede';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.luzDia = luzDia;
+    sh.uniforms.luzNoite = luzNoite;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `
 #include <common>
-attribute vec3 pontoComodo;
+attribute vec3 pontoComodo, tetoComodo;
+attribute vec4 limitesComodo;
 attribute vec4 aberturaComodo0, aberturaComodo1, aberturaComodo2, aberturaComodo3;
-varying vec3 vPontoComodo, vPosComodo;
+varying vec3 vPontoComodo, vPosComodo, vTetoComodo;
+varying vec4 vLimitesComodo;
 varying vec4 vAbertura0, vAbertura1, vAbertura2, vAbertura3;`).replace('#include <begin_vertex>', `
 #include <begin_vertex>
 vPosComodo = position;
 vPontoComodo = pontoComodo;
+vTetoComodo = tetoComodo;
+vLimitesComodo = limitesComodo;
 vAbertura0 = aberturaComodo0;
 vAbertura1 = aberturaComodo1;
 vAbertura2 = aberturaComodo2;
 vAbertura3 = aberturaComodo3;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `
 #include <common>
-uniform float luzDia;
-varying vec3 vPontoComodo, vPosComodo;
+uniform float luzDia, luzNoite;
+varying vec3 vPontoComodo, vPosComodo, vTetoComodo;
+varying vec4 vLimitesComodo;
 varying vec4 vAbertura0, vAbertura1, vAbertura2, vAbertura3;
 float ceuAbertura(vec4 abertura) {
   vec3 d = abertura.xyz - vPosComodo;
@@ -74,11 +93,37 @@ vec3 plafon = vPontoComodo - vPosComodo;
 float ceuTotal = ceuAbertura(vAbertura0) + ceuAbertura(vAbertura1) + ceuAbertura(vAbertura2) + ceuAbertura(vAbertura3);
 float ceu = ${forro ? '0.55' : '0.47'} * ceuTotal / (0.75 + ceuTotal);
 float ponto = ${forro ? '0.18' : '0.32'} / (1.0 + 0.6 * dot(plafon, plafon));
-float luzComodo = ${forro ? `
-  cameraPosition.y < vPosComodo.z
-    ? clamp(2.23 + 0.20 * neutra + ceu + ponto, 2.40, 2.70)
-    : neutra` : 'min(neutra, 1.65) + 0.84 + ceu + ponto'};
-irradiance = mix(irradiance, vec3(luzComodo), luzDia);
-#include <lights_fragment_end>`);
+bool interno = vTetoComodo.x > 0.0 ${forro ? '&& cameraPosition.y < vPosComodo.z' : ''};
+if (interno) {
+  float luzComodo = ${forro ? '2.54 + 0.22 * ceu + ponto' : 'min(neutra, 1.55) + 0.84 + ceu + ponto'};
+  float luzPlafon = ${forro ? '0.58 + 0.68 / (1.0 + 2.4 * dot(plafon.xy, plafon.xy))'
+    : '0.54 + 0.66 / (1.0 + 0.65 * dot(plafon, plafon))'};
+  irradiance = mix(irradiance, vec3(luzComodo), luzDia);
+  irradiance = mix(irradiance, vec3(1.0, 0.87, 0.73) * luzPlafon, luzNoite);
+}
+#include <lights_fragment_end>
+if (interno) {
+  vec2 d = min(vPosComodo.xy - vLimitesComodo.xy, vLimitesComodo.zw - vPosComodo.xy);
+  float teto = vTetoComodo.x - vTetoComodo.z * max(0.0, abs(vPosComodo.y) - vTetoComodo.y);
+  float aresta = ${forro ? 'min(d.x, d.y)' : 'min(abs(teto - vPosComodo.z), vPosComodo.z)'};
+  float contato = mix(${forro ? '0.84' : '0.89'}, 1.0, smoothstep(0.0, 0.30, aresta));
+  reflectedLight.indirectDiffuse *= contato;
+  reflectedLight.directDiffuse *= contato * (1.0 - luzNoite * ${forro ? '1.0' : '0.65'});
+}`);
+  };
+}
+
+export function reflexoGranito(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 difuso = totalDiffuse * vec3(0.36, 0.42, 0.19);
+      vec3 reflexo = totalSpecular;
+      #ifdef USE_CLEARCOAT
+        reflexo = reflexo * (1.0 - material.clearcoat * Fcc)
+          + (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
+      #endif
+      float brilho = dot(reflexo, vec3(0.2126, 0.7152, 0.0722));
+      outgoingLight = difuso + vec3(0.88, 0.97, 0.83) * (0.23 * brilho / (0.4 + brilho));
+      #include <opaque_fragment>`);
   };
 }

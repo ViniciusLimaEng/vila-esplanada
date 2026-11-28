@@ -62,14 +62,17 @@ export function andar(x, y, dx, dy, obs, lote) {
   return [x, y];
 }
 
-/** Porta da frente = a porta mais proxima da rua; o ponto de partida fica do lado de fora dela, olhando para a porta. */
-export function entrada(d) {
+/** Parte da garagem, mirando o centro da porta da frente. */
+export function entrada(d, entradaObliqua = false) {
   const portas = d.aberturas.filter((a) => a.tipo === 'porta');
   const xf = Math.max(...d.lote_poly.map((p) => p[0]));
   const p = portas.sort((m, n) => (xf - m.centro[0]) - (xf - n.centro[0]))[0];
   const nx = -Math.sin(p.angulo), ny = Math.cos(p.angulo);
   const s = nx >= 0 ? 1 : -1; // lado da rua
-  const [x, y] = resolver(p.centro[0] + s * nx * 1.1, p.centro[1] + s * ny * 1.1, obstaculos(d));
+  // Na Casa 2, o olhar segue pela abertura em diagonal, para além da parede da divisa.
+  const recuo = entradaObliqua ? 0.8 : 1.1;
+  const lateral = entradaObliqua ? -0.34 * Math.sign(p.centro[1]) : 0;
+  const [x, y] = resolver(p.centro[0] + s * nx * recuo, p.centro[1] + s * ny * recuo + lateral, obstaculos(d));
   return { x, y, rumo: Math.atan2(p.centro[1] - y, p.centro[0] - x), porta: p };
 }
 
@@ -79,7 +82,7 @@ export function entrada(d) {
  */
 export function criarCaminhada(ctx) {
   const d = ctx.dados, obs = obstaculos(d);
-  const e = entrada(d);
+  const e = entrada(d, ctx.entradaObliqua);
   let x = e.x, y = e.y, rumo = e.rumo, inclina = 0, amb = null, nivel = 0;
   const localizar = () => {
     const a = d.ambientes.find((q) => dentro(x, y, q.poligono));
