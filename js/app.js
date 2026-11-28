@@ -1,13 +1,17 @@
-import { desenharPlanta, ativarZoom, minimapa, fmtArea, rotulo } from './planta.js';
+import { desenharPlanta, ativarZoom, minimapa, fmtArea, rotulo, legendaPisos } from './planta.js';
 import { montarParadas, iniciarTour } from './tour.js';
 import { posicaoSol } from './sol.js';
+import { criarCaminhada } from './caminhar.js';
+import { criarNoite } from './noite.js';
+import { PALETAS, criarAcabamentos } from './paletas.js';
 
 const CASAS = [
   { lote: '03', rotulo: 'Casa 1', sub: 'Lote 03', chave: '1' },
   { lote: '03A', rotulo: 'Casa 2', sub: 'Lote 03A', chave: '2' },
 ];
 const $ = (id) => document.getElementById(id);
-const estado = { casa: 'ambas', aba: '3d', telhado: true, tour: null };
+const REFLEXO_NOITE = 0.02; // a noite o ceu quase nao reflete nos materiais lisos
+const estado = { casa: 'ambas', aba: '3d', telhado: true, tour: null, andar: null };
 const app = (window.__app = { estado, tourNomes: [], renderizou: false, tem3d: false, grupos: {} });
 let dados = [];
 let acabamentos = null;
@@ -19,11 +23,13 @@ const selecionadas = () => dados.filter((c) => estado.casa === 'ambas' || c.chav
 // ------------------------------------------------------------------ planta
 const retrato = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
 function redesenhar() {
-  desenharPlanta($('svgPlanta'), selecionadas(), { rodar: retrato.matches }); // T9 (G1)
+  desenharPlanta($('svgPlanta'), selecionadas(), { rodar: retrato.matches, acabamentos }); // T9 (G1)
+  legendaPisos($('legendaPlanta'), $('svgPlanta'));
 }
 
 // ------------------------------------------------------------------ abas e selecao
 function mostrarAba(aba) {
+  if (aba !== '3d') { pararTour(); pararCaminhar(); }
   estado.aba = aba;
   document.body.dataset.aba = aba;
   $('vista3d').hidden = aba !== '3d';
@@ -40,6 +46,7 @@ function escolherCasa(chave) {
     b.setAttribute('aria-pressed', String(on));
   }
   pararTour();
+  pararCaminhar();
   redesenhar();
   if (v3) { aplicarVisibilidade(); enquadrar(); }
 }
@@ -70,11 +77,19 @@ async function iniciar3D() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // R03: curva suave so nos claros (o que estourava em branco ganha gradacao); abaixo de 0,8 a cor sai identica
+  const TOM = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+  if (THREE.ShaderChunk.tonemapping_pars_fragment.includes(TOM)) {
+    THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(TOM,
+      'vec3 CustomToneMapping( vec3 color ) { return min( color, vec3( 0.8 ) ) + 0.2 * ( 1.0 - exp( - max( color - 0.8, 0.0 ) / 0.2 ) ); }');
+    renderer.toneMapping = THREE.CustomToneMapping;
+  }
+  app.tom = renderer.toneMapping === THREE.CustomToneMapping ? 'suave' : 'nenhum';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xdde7f0);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xb9bfae, 1.55);
+  const hemi = new THREE.HemisphereLight(0xeaf2ff, 0xc9bfa9, 1.55); // R03: ceu levemente frio, rebatida do chao quente
   scene.add(hemi);
   const sol = new THREE.DirectionalLight(0xffffff, 1.1);
   sol.castShadow = true;
@@ -97,8 +112,8 @@ async function iniciar3D() {
   const lista = dados.map((c) => c.dados);
   const roofZ = c3.criarRoofZ(lista);
   const xCorpo = Math.max(...lista.map((d) => Math.max(...d.cobertura.aguas.map((a) => Math.max(...a.poligono_3d.map((p) => p[0]))))));
-  // fim do corpo fechado na divisa = maior x das paredes de divisa com ambiente fechado; usa a calha central
-  const xCorpoDivisa = Math.max(...lista.map((d) => d.cobertura.calha_central.x1));
+  // fim do corpo fechado na divisa = maior x das paredes de divisa com ambiente fechado; usa o fim do paredao
+  const xCorpoDivisa = Math.max(...lista.map((d) => d.cobertura.paredao.x1));
   const casas3d = {};
   for (const c of dados) {
     const g = c3.construirCasa(c.dados, { roofZ, xCorpo: xCorpoDivisa, acabamentos, parametros });
@@ -127,6 +142,7 @@ async function iniciar3D() {
     requestAnimationFrame(laco);
     if (!precisa) return;
     precisa = false;
+    seguirNoite();
     renderer.render(scene, camera);
     atualizarRotulos();
     app.renderizou = true;
@@ -256,13 +272,45 @@ async function iniciar3D() {
     sol.color.copy(COR_SOL_POENTE).lerp(COR_SOL_DIA, f);
     scene.background.copy(COR_CEU_POENTE).lerp(COR_CEU_DIA, Math.max(0, Math.min(1, (p.el - 4) / 26)));
     c3.acenderArandelas(casasLista(), p.el < 12);
+    if (app.noite) aplicarNoite();
     const hh = Math.floor(hora), mm = Math.round((hora - hh) * 60);
     $('solInfo').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · altura ${Math.round(p.el)}° · azimute ${Math.round(p.az)}°`;
     const val = `${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
     if ($('solData').value !== val) $('solData').value = val;
     if (Number($('solHora').value) !== hora) $('solHora').value = String(hora);
+    if (app.noite) $('solInfo').textContent = 'Noite · luzes acesas';
     pedir();
   };
+  // R03: noite = ceu escuro, sol apagado e os pontos de luz quente das luminarias (noite.js); de dia nada disso existe
+  const COR_CEU_NOITE = 0x0a1020, HEMI_DIA = [hemi.color.getHex(), hemi.groundColor.getHex()], HEMI_NOITE = [0x7f93c2, 0x23252e];
+  const noite = criarNoite({ THREE, raiz, casas: dados, casas3d, roofZ });
+  const ref = new THREE.Vector3();
+  function seguirNoite() { // as luzes acompanham o ponto de interesse: o alvo na orbita/tour, a propria camera ao caminhar
+    if (!app.noite) return;
+    ref.copy(camera.position.distanceTo(controls.target) > 6 ? controls.target : camera.position);
+    noite.seguir([ref.x, -ref.z, ref.y]);
+  }
+  function aplicarNoite() {
+    scene.background.set(COR_CEU_NOITE);
+    sol.visible = false;
+    sol.intensity = 0;
+    hemi.color.set(HEMI_NOITE[0]);
+    hemi.groundColor.set(HEMI_NOITE[1]);
+    hemi.intensity = 0.3;
+    c3.acenderArandelas(casasLista(), true);
+  }
+  app.noite = false;
+  app.definirNoite = (on) => {
+    app.noite = !!on;
+    noite.definir(app.noite);
+    if ($('solNoite').checked !== app.noite) $('solNoite').checked = app.noite;
+    $('solData').disabled = $('solHora').disabled = app.noite;
+    if (app.texturas && app.texturas.reflexo) app.texturas.reflexo(app.noite ? REFLEXO_NOITE : app.texturas.reflexo_dia);
+    if (!app.noite) { sol.visible = true; hemi.color.set(HEMI_DIA[0]); hemi.groundColor.set(HEMI_DIA[1]); }
+    app.definirSol(app.sol.mes, app.sol.dia, app.sol.hora);
+  };
+  app.noiteInfo = () => ({ ...noite.info(), fundo: '#' + scene.background.getHexString(), sol_visivel: sol.visible, hemi: hemi.intensity });
+  $('solNoite').addEventListener('change', (e) => app.definirNoite(e.target.checked));
   app.luz = () => {
     const a = sol.position, t = sol.target.position;
     const v = [a.x - t.x, -(a.z - t.z), a.y - t.y]; // three -> sitio
@@ -294,9 +342,39 @@ async function iniciar3D() {
   };
   $('solData').addEventListener('input', lerSol);
   $('solHora').addEventListener('input', lerSol);
+  // R03: opcoes de acabamento (paletas.js). "Aprovado" e sempre o padrao; a planta e os textos continuam no aprovado
+  const acab = criarAcabamentos({ THREE, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(), pedir });
+  const selAcab = $('selAcab');
+  for (const p of PALETAS) selAcab.add(new Option(p.proposta ? `${p.nome} (proposta)` : p.nome, p.id));
+  let tNome = 0;
+  app.definirAcabamento = (id, ms) => {
+    const p = acab.definir(id, ms);
+    if (!p) return null;
+    selAcab.value = p.id;
+    const el = $('nomeOpcao');
+    el.textContent = `Acabamento: ${p.nome}`;
+    el.hidden = false;
+    clearTimeout(tNome);
+    tNome = setTimeout(() => { el.hidden = true; }, 2000); // o nome da opcao fica 2 s na tela
+    return p.id;
+  };
+  app.acabamentoInfo = () => ({ ...acab.info(), opcoes: PALETAS.map((p) => ({ id: p.id, nome: p.nome, proposta: !!p.proposta, cores: p.cores || null })) });
+  selAcab.addEventListener('change', () => app.definirAcabamento(selAcab.value));
   if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
   laco();
+  // R03: texturas so depois da primeira tela; ate chegarem (ou se falharem, ou com ?tex=0) vale a cor chapada
+  app.texturas = { estado: 'desligado' };
+  if (new URLSearchParams(location.search).get('tex') !== '0') {
+    app.texturas.estado = 'carregando';
+    const carregar = () => import('./texturas.js')
+      .then((m) => m.carregarTexturas({ THREE, renderer, scene, raiz, mats: c3.materiais(), corTelha: c3.COR_TELHA, telhaUV: c3.TELHA_UV, pedir, camera, quando: cameraParada }))
+      .then((r) => { Object.assign(app.texturas, r, { estado: 'pronto' }); if (app.noite) r.reflexo(REFLEXO_NOITE); pedir(); })
+      .catch((e) => { app.texturas.estado = 'falhou'; app.texturas.erro = String(e); console.warn('texturas indisponiveis: fica a cor chapada'); });
+    const cameraParada = () => new Promise((ok) => { const ver = () => (estado.tour && estado.tour.voando ? requestAnimationFrame(ver) : ok()); ver(); });
+    const esperar = () => (app.renderizou ? carregar() : requestAnimationFrame(esperar));
+    esperar();
+  }
   app.tem3d = true;
   aplicarVisibilidade();
   enquadrar();
@@ -315,10 +393,11 @@ function ajustarTamanho() {
 
 // R02 27/11: no tour em tela retrato (celular) o campo vertical de 42 graus da so ~25 graus de largura e a parada mostrava
 // quase so piso e parede; durante o tour, em retrato, o campo abre. Fora do tour e em paisagem continua o campo padrao.
-const CAMPO = 42, CAMPO_TOUR_RETRATO = 74;
+const CAMPO = 42, CAMPO_TOUR_RETRATO = 74, CAMPO_ANDAR = 62;
 function ajustarCampo() {
   if (!v3) return;
-  v3.camera.fov = estado.tour && v3.camera.aspect < 1 ? CAMPO_TOUR_RETRATO : CAMPO;
+  const retrato = v3.camera.aspect < 1;
+  v3.camera.fov = estado.andar ? (retrato ? CAMPO_TOUR_RETRATO : CAMPO_ANDAR) : estado.tour && retrato ? CAMPO_TOUR_RETRATO : CAMPO;
   v3.camera.updateProjectionMatrix();
   v3.pedir();
 }
@@ -351,16 +430,17 @@ function definirTelhado(on) {
   if (v3) { v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], on); v3.pedir(); }
 }
 
-// T9 (G4): vista elevada ao longo da divisa, da rua para o fundo, com a calha central e a frontal identificadas
+// T9 (G4): vista elevada ao longo da divisa, da rua para o fundo, com o paredao da divisa (V27/11: sem calha central) e a calha frontal identificados
 function vistaCalhas() {
   if (!v3) return;
   pararTour();
+  pararCaminhar();
   definirTelhado(true);
-  const d = dados[0].dados, cc = d.cobertura.calha_central, cf = d.cobertura.calha_frontal;
+  const d = dados[0].dados, pd = d.cobertura.paredao, cf = d.cobertura.calha_frontal;
   v3.enquadrarCaixa([0, -1.2, 2.0], [22.5, 1.2, 5.2], [1, 0.12], 28, 0.8);
   app.titulo('Vista ao longo da divisa · calhas');
   app.rotular([
-    { texto: 'Calha central', ponto: [(cc.x0 + cc.x1) / 2, cc.y, cc.z] },
+    { texto: 'Paredão da divisa', ponto: [(pd.x0 + pd.x1) / 2, pd.y, pd.z_topo] },
     { texto: 'Calha frontal', ponto: [cf.x, (cf.y0 + cf.y1) / 2, cf.z] },
   ]);
 }
@@ -373,13 +453,23 @@ function pararTour() {
   $('tourBox').hidden = true;
 }
 
+// R03 27/11: o tour toca sozinho (4 s por ambiente); o botao alterna pausa/reproducao e qualquer toque na cena pausa
+function mostrarEstadoTour(tocando) {
+  const b = $('tourPlay');
+  b.textContent = tocando ? 'Pausar' : 'Reproduzir';
+  b.dataset.tocando = tocando ? '1' : '0';
+}
+
 function comecarTour() {
   if (!v3) return;
   pararTour();
+  pararCaminhar();
   const paradas = montarParadas(selecionadas());
-  const ms = Number(new URLSearchParams(location.search).get('tour_ms')) || 3000;
+  const ms = Number(new URLSearchParams(location.search).get('tour_ms')) || 4000;
+  app.tourDuracao = ms;
+  mostrarEstadoTour(true);
   definirTelhado(false);
-  const mapa = minimapa($('minimapa'), selecionadas());
+  const mapa = minimapa($('minimapa'), selecionadas(), acabamentos);
   $('tourBox').hidden = false;
   app.tourNomes = [];
   estado.tour = iniciarTour({
@@ -387,6 +477,7 @@ function comecarTour() {
     controls: v3.controls,
     duracao: ms,
     renderizar: v3.pedir,
+    aoEstado: mostrarEstadoTour,
     posicaoCamera: (p) => {
       if (p.nome === 'W.C.') { // T9 (P2): camera dentro do W.C., sob a estrutura, voltada para as loucas e o box
         const s = p.cy < 0 ? -1 : 1, [x0, x1, y0, y1] = p.caixa, lo = s > 0 ? y0 : -y1, hi = s > 0 ? y1 : -y0;
@@ -437,6 +528,127 @@ function comecarTour() {
   ajustarCampo();
 }
 
+// ------------------------------------------------------------------ caminhar (R03 27/11)
+// Primeira pessoa dentro da casa escolhida (em "Ambas", a Casa 1): olho a 1,60 m do piso do ambiente, colisao pelo dado
+// (caminhar.js). O telhado fica ligado enquanto caminha, sem mexer no botao Telhado; ao sair volta o estado do botao.
+const teclas = new Set();
+const TECLAS = { w: [1, 0, 0], arrowup: [1, 0, 0], s: [-1, 0, 0], arrowdown: [-1, 0, 0], a: [0, -1, 0], d: [0, 1, 0], arrowleft: [0, 0, 1], arrowright: [0, 0, -1] };
+const joy = { x: 0, y: 0, id: null };
+const temToque = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+function pararCaminhar() {
+  if (!estado.andar) return;
+  cancelAnimationFrame(estado.andar.raf);
+  estado.andar = null;
+  teclas.clear();
+  joy.x = joy.y = 0; joy.id = null;
+  delete document.body.dataset.andando;
+  $('andarBox').hidden = true;
+  $('joy').hidden = true;
+  if (!v3) return;
+  v3.controls.enabled = true;
+  v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], estado.telhado);
+  ajustarCampo();
+  enquadrar();
+}
+
+function comecarCaminhar() {
+  if (!v3) return;
+  pararTour();
+  pararCaminhar();
+  const { THREE, camera, controls } = v3;
+  const c = selecionadas()[0];
+  const pisos = v3.casas3d[c.lote].getObjectByName('pisos').children.filter((o) => o.name === 'piso');
+  const raio = new THREE.Raycaster(), baixo = new THREE.Vector3(0, -1, 0), de = new THREE.Vector3();
+  raio.far = 3;
+  v3.raiz.updateMatrixWorld(true);
+  const ctl = criarCaminhada({
+    dados: c.dados,
+    nivel: (x, y) => { raio.set(de.set(...S(x, y, 1.5)), baixo); const h = raio.intersectObjects(pisos, false)[0]; return h ? h.object.userData.nivel : null; },
+    aoMover: (p) => {
+      const ci = Math.cos(p.inclina);
+      camera.position.set(...S(p.x, p.y, p.z));
+      controls.target.set(...S(p.x + Math.cos(p.rumo) * ci * 2, p.y + Math.sin(p.rumo) * ci * 2, p.z + Math.sin(p.inclina) * 2));
+      camera.lookAt(controls.target);
+      v3.pedir();
+    },
+    aoAmbiente: (a) => {
+      $('andarNome').textContent = rotulo(a.nome);
+      $('andarArea').textContent = fmtArea(a.area_total ?? a.area);
+    },
+  });
+  controls.enabled = false;
+  v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], true);
+  $('andarCasa').textContent = `${c.rotulo} · Lote ${c.lote}`;
+  $('andarDica').textContent = temToque() ? 'Arraste para olhar · controle redondo para andar' : 'Setas ou W A S D para andar · arraste para olhar';
+  $('andarBox').hidden = false;
+  $('joy').hidden = !temToque();
+  document.body.dataset.andando = '1';
+  app.titulo(`Caminhar · ${c.rotulo}`);
+  app.rotular([]);
+  const andar = (estado.andar = { ctl, lote: c.lote, raf: 0 });
+  ajustarCampo();
+  ctl.olhar(0, 0);
+  let antes = performance.now();
+  const quadro = (agora) => {
+    if (estado.andar !== andar) return;
+    andar.raf = requestAnimationFrame(quadro);
+    const dt = Math.min(0.25, (agora - antes) / 1000);
+    antes = agora;
+    let frente = -joy.y, lado = 0, giro = -joy.x;
+    for (const k of teclas) { const t = TECLAS[k]; frente += t[0]; lado += t[1]; giro += t[2]; }
+    if (frente || lado || giro) ctl.passo(dt, { frente: Math.max(-1, Math.min(1, frente)), lado, giro: Math.max(-1, Math.min(1, giro)) });
+  };
+  andar.raf = requestAnimationFrame(quadro);
+}
+
+function ligarCaminhar() {
+  const tela = $('tela3d'), j = $('joy');
+  $('btnCaminhar').addEventListener('click', comecarCaminhar);
+  $('andarSair').addEventListener('click', pararCaminhar);
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (!estado.andar || !TECLAS[k] || e.ctrlKey || e.metaKey || e.altKey) return;
+    teclas.add(k);
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => teclas.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => teclas.clear());
+  // arrastar olha: a cena acompanha o dedo (arrastar para a direita gira a vista para a esquerda)
+  let arrasto = null;
+  tela.addEventListener('pointerdown', (e) => {
+    if (estado.tour) estado.tour.pausar();
+    if (!estado.andar) return;
+    arrasto = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    tela.setPointerCapture(e.pointerId);
+  });
+  tela.addEventListener('pointermove', (e) => {
+    if (!estado.andar || !arrasto || arrasto.id !== e.pointerId) return;
+    const k = (v3.camera.fov * Math.PI / 180) / tela.clientHeight;
+    estado.andar.ctl.olhar((e.clientX - arrasto.x) * k, (e.clientY - arrasto.y) * k);
+    arrasto.x = e.clientX; arrasto.y = e.clientY;
+  });
+  const solta = (e) => { if (arrasto && arrasto.id === e.pointerId) arrasto = null; };
+  tela.addEventListener('pointerup', solta);
+  tela.addEventListener('pointercancel', solta);
+  // controle de toque: para a frente/para tras anda, para os lados gira
+  const pino = $('joyPino');
+  const mover = (e) => {
+    const r = j.getBoundingClientRect(), R = r.width / 2;
+    let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+    const n = Math.hypot(x, y);
+    if (n > 1) { x /= n; y /= n; }
+    joy.x = Math.abs(x) < 0.15 ? 0 : x; joy.y = Math.abs(y) < 0.15 ? 0 : y;
+    pino.style.transform = `translate(${x * R * 0.55}px, ${y * R * 0.55}px)`;
+  };
+  j.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; j.setPointerCapture(e.pointerId); mover(e); e.preventDefault(); });
+  j.addEventListener('pointermove', (e) => { if (joy.id === e.pointerId) mover(e); });
+  const fim = (e) => { if (joy.id !== e.pointerId) return; joy.id = null; joy.x = joy.y = 0; pino.style.transform = ''; };
+  j.addEventListener('pointerup', fim);
+  j.addEventListener('pointercancel', fim);
+  app.caminhar = { comecar: comecarCaminhar, sair: pararCaminhar, ctl: () => (estado.andar ? estado.andar.ctl : null) };
+}
+
 // ------------------------------------------------------------------ inicio
 async function main() {
   acabamentos = await (await fetch('data/acabamentos.json')).json();
@@ -458,6 +670,8 @@ async function main() {
   $('tourProx').addEventListener('click', () => estado.tour && estado.tour.proximo());
   $('tourAnt').addEventListener('click', () => estado.tour && estado.tour.anterior());
   $('tourParar').addEventListener('click', pararTour);
+  $('tourPlay').addEventListener('click', () => { const t = estado.tour; if (t) (t.tocando ? t.pausar : t.reproduzir)(); });
+  ligarCaminhar();
   app.pronto = true;
   try {
     await iniciar3D();

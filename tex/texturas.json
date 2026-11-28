@@ -1,0 +1,40 @@
+{
+ "materiais": {
+  "piso": {
+   "normal": "piso_nor.jpg",
+   "metros": 1.2,
+   "relevo": 1.5,
+   "origem": "floor_tiles_06"
+  },
+  "telha": {
+   "mapa": "telha_cor.jpg",
+   "normal": "telha_nor.jpg",
+   "metros": 6.0,
+   "relevo": 1.0,
+   "origem": "clay_roof_tiles_02",
+   "ganho": 2.1354
+  },
+  "reboco": {
+   "normal": "reboco_nor.jpg",
+   "metros": 1.0,
+   "relevo": 0.3,
+   "origem": "white_rough_plaster"
+  },
+  "calcada": {
+   "mapa": "calcada_cor.jpg",
+   "metros": 1.8,
+   "origem": "concrete_pavement",
+   "ganho": 1.6334
+  },
+  "madeira": {
+   "mapa": "madeira_cor.jpg",
+   "metros": 1.83,
+   "origem": "oak_veneer_01",
+   "ganho": 1.4461
+  }
+ },
+ "ambiente": {
+  "arquivo": "ceu_1k.hdr",
+  "origem": "kloofendal_48d_partly_cloudy_puresky"
+ }
+}

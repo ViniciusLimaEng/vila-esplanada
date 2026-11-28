@@ -1,0 +1,13 @@
+Texturas e ceu desta pasta: Poly Haven (polyhaven.com), licenca CC0 1.0 (dominio publico, sem exigencia de credito).
+Cada arquivo foi regravado a partir dos pixels (sem metadados), em 1024 px; os mapas de cor foram convertidos para cinza
+neutro, porque a cor final vem do acabamento definido no visualizador.
+
+arquivo            origem (polyhaven.com/a/<nome>)             uso
+piso_nor.jpg       floor_tiles_06                              relevo das juntas do piso
+telha_cor.jpg      clay_roof_tiles_02                          desenho da telha ceramica
+telha_nor.jpg      clay_roof_tiles_02                          relevo da telha ceramica
+reboco_nor.jpg     white_rough_plaster                         relevo da textura das paredes externas
+calcada_cor.jpg    concrete_pavement                           placas de concreto da calcada
+madeira_cor.jpg    oak_veneer_01                               veios da madeira das portas
+ceu_1k.hdr         kloofendal_48d_partly_cloudy_puresky        reflexo do ceu nos materiais
+texturas.json      (deste projeto)                             escala e ganho de cada mapa

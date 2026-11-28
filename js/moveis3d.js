@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 let _m = null;
-function mats() {
+export function mats() {
   if (_m) return _m;
   const S = (color, rough = 0.7, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, side: THREE.DoubleSide, ...extra });
   _m = {

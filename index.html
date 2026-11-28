@@ -34,9 +34,12 @@
       <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
       <button type="button" id="btnTour">Tour</button>
       <button type="button" id="btnCalhas">Calhas</button>
+      <button type="button" id="btnCaminhar">Caminhar</button>
+      <select id="selAcab" aria-label="Opção de acabamento"></select>
     </div>
     <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
     <div id="rotulos3d" class="rotulos3d" aria-hidden="true"></div>
+    <div id="nomeOpcao" class="nome-opcao" role="status" hidden></div>
     <div class="sol" id="painelSol">
       <button type="button" id="btnSol" aria-expanded="false" aria-controls="solCorpo">Sol</button>
       <div class="sol-corpo" id="solCorpo" hidden>
@@ -48,6 +51,7 @@
         </select>
         <input type="range" id="solHora" min="6" max="18" step="0.25" value="10" aria-label="Hora do dia">
         <output id="solInfo" for="solHora"></output>
+        <label class="sol-noite"><input type="checkbox" id="solNoite"> Noite</label>
       </div>
     </div>
     <div class="tour" id="tourBox" hidden>
@@ -60,13 +64,27 @@
       <div class="tour-botoes">
         <button type="button" id="tourAnt" aria-label="Ambiente anterior">‹</button>
         <button type="button" id="tourProx" aria-label="Próximo ambiente">›</button>
+        <button type="button" id="tourPlay" data-tocando="1">Pausar</button>
         <button type="button" id="tourParar">Sair</button>
+      </div>
+    </div>
+    <div class="joy" id="joy" hidden aria-label="Controle para andar"><i id="joyPino"></i></div>
+    <div class="tour andar" id="andarBox" hidden>
+      <div class="tour-info">
+        <div class="tour-casa" id="andarCasa"></div>
+        <div class="tour-nome" id="andarNome"></div>
+        <div class="tour-area" id="andarArea"></div>
+        <div class="tour-casa" id="andarDica"></div>
+      </div>
+      <div class="tour-botoes">
+        <button type="button" id="andarSair">Sair</button>
       </div>
     </div>
   </section>
 
   <section id="vistaPlanta" class="vista" hidden>
     <svg id="svgPlanta" class="planta" role="img" aria-label="Planta baixa"></svg>
+    <div id="legendaPlanta" class="legenda" aria-label="Legenda dos pisos"></div>
     <div class="ferramentas zoom">
       <button type="button" id="zMais" aria-label="Aproximar">+</button>
       <button type="button" id="zMenos" aria-label="Afastar">−</button>

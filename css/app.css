@@ -53,10 +53,31 @@ body[data-sem3d] #vista3d { display: none !important; }
 .sol select { min-height: 48px; font: inherit; border: 1px solid var(--borda); border-radius: 10px; padding: 0 8px; background: #fff; }
 .sol input[type=range] { flex: 1 1 140px; min-height: 48px; min-width: 120px; accent-color: var(--destaque); }
 .sol output { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--suave); min-width: 150px; }
+.sol-noite { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px; font-weight: 600; cursor: pointer; }
+#selAcab { min-height: 48px; font: inherit; font-weight: 600; border: 1px solid var(--borda); border-radius: 10px; padding: 0 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); max-width: 100%; }
+.nome-opcao { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); padding: 10px 16px; background: rgba(20,28,34,.82); color: #fff; border-radius: 12px; font-weight: 600; pointer-events: none; white-space: nowrap; }
+.nome-opcao[hidden] { display: none; }
+body.limpo .nome-opcao { display: none !important; }
+.sol-noite input { width: 22px; height: 22px; accent-color: var(--destaque); }
 .titulo-vista { position: absolute; top: 10px; right: 10px; max-width: 45%; padding: 6px 10px; background: rgba(255,255,255,.92); border: 1px solid var(--borda); border-radius: 10px; font-size: 14px; font-weight: 600; text-align: right; pointer-events: none; }
 .rotulos3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .r3d { position: absolute; transform: translate(-50%, -100%); padding: 3px 8px; background: rgba(255,255,255,.95); border: 1px solid var(--destaque); border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .r3d::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 10px; background: var(--destaque); }
 body:has(#tourBox:not([hidden])) .sol { display: none; }
 body.limpo .topo, body.limpo .ferramentas, body.limpo .sol, body.limpo .abas, body.limpo .tour, body.limpo .titulo-vista, body.limpo .rotulos3d { display: none !important; }
-@media (max-width: 480px) { .titulo-vista { top: 64px; left: 10px; right: auto; max-width: 70%; text-align: left; font-size: 13px; } }
+@media (max-width: 480px) { .titulo-vista { top: 120px; left: 10px; right: auto; max-width: 70%; text-align: left; font-size: 13px; } }
+#vistaPlanta:not([hidden]) { display: flex; flex-direction: column; }
+#vistaPlanta .planta { flex: 1; min-height: 0; height: auto; }
+.legenda { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 6px 10px; background: #fff; border-top: 1px solid var(--borda); font-size: 12px; }
+.legenda span { display: flex; align-items: center; gap: 6px; }
+.legenda i { width: 14px; height: 14px; border: 1px solid var(--borda); border-radius: 3px; flex: none; }
+body.limpo .legenda { display: none !important; }
+/* R03 27/11: caminhar (primeira pessoa) e controle de toque */
+#ferramentas3d { right: 10px; flex-wrap: wrap; pointer-events: none; }
+#ferramentas3d > * { pointer-events: auto; }
+body[data-andando] .ferramentas, body[data-andando] .sol { display: none; }
+.joy { position: absolute; left: 16px; bottom: 150px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.45); border: 2px solid rgba(29,43,54,.45); touch-action: none; }
+.joy[hidden] { display: none; }
+.joy i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(31,111,139,.85); pointer-events: none; }
+body.limpo .joy { display: none !important; }
+@media (max-width: 480px) { .ferramentas { gap: 6px; } .ferramentas button { padding: 0 9px; font-size: 15px; } .andar .tour-botoes { width: auto; } .tour-botoes #tourAnt, .tour-botoes #tourProx { flex: 0 0 56px; } }

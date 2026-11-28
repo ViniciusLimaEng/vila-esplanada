@@ -1,6 +1,6 @@
 // Planta 2D desenhada a partir do JSON (coordenadas de sitio; SVG usa y = -y para o norte ficar em cima).
 const NS = 'http://www.w3.org/2000/svg';
-const COR_PISO = { porcelanato: '#efe6d6', ceramica: '#d6e3ea', concreto: '#d9d9d6', grama: '#cfe3b4' };
+import { tipoPiso, COR_PISO, NOME_PISO } from './acabamento.js';
 
 function el(nome, attrs, pai) {
   const e = document.createElementNS(NS, nome);
@@ -37,8 +37,10 @@ export const rotulo = (nome) => ROTULOS[nome] ?? nome;
 export const fmtArea = (v) => v.toFixed(2).replace('.', ',') + ' m²';
 
 /** Desenha as casas em `svg`. casas: [{lote, dados}]. rotulos: mostra nome e area dos ambientes. */
-export function desenharPlanta(svg, casas, { rotulos = true, rodar = false } = {}) {
+export function desenharPlanta(svg, casas, { rotulos = true, rodar = false, acabamentos = null } = {}) {
   svg.replaceChildren();
+  const acab = (acabamentos && acabamentos.ambientes) || {}; // R03: piso pelo acabamentos.json, a mesma regra do 3D
+  const presentes = new Set();
   // T9 (G1): em retrato o desenho gira 90 graus (eixo longo na vertical); os textos giram de volta e seguem legiveis.
   const raiz = el('g', rodar ? { transform: 'rotate(90)' } : {}, svg);
   svg.dataset.rotacao = rodar ? '90' : '0';
@@ -51,7 +53,9 @@ export function desenharPlanta(svg, casas, { rotulos = true, rodar = false } = {
     el('polygon', { points: pts(d.lote_poly), fill: '#f4f1ea', stroke: '#8a8a80', 'stroke-width': 0.04, 'stroke-dasharray': '0.3 0.15' }, raiz);
     d.lote_poly.forEach(([x, y]) => alcance(x, y));
     for (const a of d.ambientes) {
-      el('polygon', { points: pts(a.poligono), fill: COR_PISO[a.piso] || '#eee', stroke: 'none' }, raiz);
+      const tp = tipoPiso(a, acab);
+      presentes.add(tp);
+      el('polygon', { points: pts(a.poligono), fill: COR_PISO[tp] || '#eee', stroke: 'none', 'data-lote': d.lote, 'data-amb': a.nome, 'data-piso': tp }, raiz);
     }
     for (const m of d.moveis) {
       const est = { fill: 'none', stroke: '#7b7468', 'stroke-width': 0.02 };
@@ -85,6 +89,9 @@ export function desenharPlanta(svg, casas, { rotulos = true, rodar = false } = {
       const quantos = {};
       for (const a of d.ambientes) quantos[a.nome] = (quantos[a.nome] || 0) + 1;
       const ordem = d.ambientes.map((a) => ({ a, ar: areaPoligono(a.poligono) })).sort((p, q) => q.ar - p.ar);
+      // R03: permeavel total = soma de todo ambiente de grama da casa, escrito uma vez, no maior deles
+      const gramados = ordem.filter(({ a }) => tipoPiso(a, acab) === 'grama');
+      const permeavel = gramados.reduce((s, { a }) => s + a.area, 0);
       for (const { a } of ordem) {
         const [cx, cy] = centroide(a.poligono);
         // T9 (G1): no giro, ambiente estreito na tela (extensao em y) reduz a fonte para nao invadir o vizinho
@@ -98,9 +105,9 @@ export function desenharPlanta(svg, casas, { rotulos = true, rodar = false } = {
           const l2 = el('tspan', { x: cx, dy: 0.36, fill: '#4a5a66' }, t);
           l2.textContent = fmtArea(dividido ? a.area : (a.area_total ?? a.area));
         }
-        if (dividido && !usados.has(a.nome)) {
+        if (gramados.length && a === gramados[0].a) {
           const l3 = el('tspan', { x: cx, dy: 0.34, fill: '#2f6b2f', 'font-size': fonte * 0.85 }, t);
-          l3.textContent = `permeável total ${fmtArea(a.area_total)}`;
+          l3.textContent = `permeável total ${fmtArea(permeavel)}`;
         }
         usados.add(a.nome);
       }
@@ -124,6 +131,7 @@ export function desenharPlanta(svg, casas, { rotulos = true, rodar = false } = {
   const vb = [ax0 - m, ay0 - m, ax1 - ax0 + 2 * m, ay1 - ay0 + 2 * m];
   svg.setAttribute('viewBox', vb.join(' '));
   svg.dataset.vbInicial = vb.join(' ');
+  svg.dataset.pisos = [...presentes].join(',');
   return vb;
 }
 
@@ -179,8 +187,23 @@ export function ativarZoom(svg, { mais, menos, reset } = {}) {
 }
 
 /** Minimapa do tour: contorno das casas e um ponto na posicao atual. */
-export function minimapa(svg, casas) {
-  desenharPlanta(svg, casas, { rotulos: false });
+export function minimapa(svg, casas, acabamentos = null) {
+  desenharPlanta(svg, casas, { rotulos: false, acabamentos });
   const ponto = el('circle', { r: 0.55, fill: '#e0342b', stroke: '#fff', 'stroke-width': 0.15, cx: -100, cy: -100 }, svg);
   return (x, y) => { ponto.setAttribute('cx', x); ponto.setAttribute('cy', -y); };
+}
+
+/** R03: legenda dos pisos presentes na planta (mesmas cores do desenho e do 3D). */
+export function legendaPisos(caixa, svg) {
+  caixa.replaceChildren();
+  for (const tp of (svg.dataset.pisos || '').split(',').filter(Boolean)) {
+    const cor = COR_PISO[tp] || '#eee';
+    const item = document.createElement('span');
+    item.dataset.piso = tp;
+    item.dataset.cor = cor;
+    const q = document.createElement('i');
+    q.style.background = cor;
+    item.append(q, NOME_PISO[tp] || tp);
+    caixa.appendChild(item);
+  }
 }

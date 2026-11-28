@@ -1,7 +1,9 @@
 // Monta o 3D de uma casa a partir do JSON. Tudo em coordenadas de SITIO (x rua, y divisa/norte, z para cima);
 // quem usa coloca o grupo raiz com rotation.x = -PI/2 (rotacao pura, sem espelhar).
 import * as THREE from 'three';
+import { tipoPiso as tipoPisoAcab, COR_PISO } from './acabamento.js';
 import { construirMoveis } from './moveis3d.js';
+export { mats as materiaisMoveis } from './moveis3d.js';
 
 const ABERTOS = new Set(['Garagem', 'A. Servico']); // cobertos mas sem fechamento: nao recebem forro nem empena
 const MURO_H_PAD = 2.5;          // V 26/11: so se parametros.json faltar; o valor vem de parametros.muro_altura
@@ -22,6 +24,7 @@ const CONTRA_AVENTAL = 0.10;    // G 26/11 contrarrufo avanca sobre a telha
 const LIM_EMPENA = 0.05;        // G 26/11 acima disso o topo da parede segue a telha
 const LIM_RUFO = 0.04;          // G 26/11 parede acima da telha do lado: leva contrarrufo
 const CALHA_SERVICO_LARG = 0.20; // calha de encosto U 0,20 (mesma medida indicativa do DETALHE 3 da prancha)
+const FORRO_SOB_TELHA = 0.13;   // V 27/11: forro sob a estrutura onde a telha desce abaixo do forro (telha + estrutura)
 const TELHA_ESP = 0.02;         // V 26/11-prints: espessura da telha vista por baixo
 // H 26/11: niveis, detalhes e entorno (metros)
 const Z_BASE = -0.03;           // H 26/11 terreno e base das paredes/muros (abaixo do piso mais baixo)
@@ -201,11 +204,14 @@ function tubo(ac, a, b, w) {
   }
 }
 
+export const COR_TELHA = '#b4532f';
+export const TELHA_UV = [0.33, 0.4]; // metros por unidade de UV da telha (largura, ao longo da agua)
+
 function texturaTelha() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#b4532f';
+  g.fillStyle = COR_TELHA;
   g.fillRect(0, 0, 128, 128);
   for (let r = 0; r < 4; r++) {
     const y = r * 32;
@@ -245,23 +251,26 @@ function texturaGranito() {
 }
 
 let _mats = null;
-function materiais() {
+export function materiais() {
   if (_mats) return _mats;
   const L = (cor, extra = {}) => new THREE.MeshLambertMaterial({ color: cor, side: THREE.DoubleSide, ...extra });
-  const fachada = L(0xa9a9a5);   // textura acrilica cinza medio (acabamentos.elementos.fachada)
-  const faixa = L(0x62666b);     // faixa/detalhe em cinza mais escuro: barrado do muro da frente
+  // R03: superficies que recebem textura (texturas.js) sao PBR; a cor chapada daqui e a reserva e a cor final
+  const P = (cor, rug, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: rug, metalness: 0, side: THREE.DoubleSide, ...extra });
+  const fachada = P(0xa9a9a5, 0.95);  // textura acrilica cinza medio (acabamentos.elementos.fachada)
+  const faixa = P(0x62666b, 0.95);   // faixa/detalhe em cinza mais escuro: barrado do muro da frente
   _mats = {
-    parede: L(0xffffff, { vertexColors: true }), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
-    madeira: L(0x9a6034), metal: L(0x3d4650), moldura: L(0x59636b),
+    parede: P(0xffffff, 0.9, { vertexColors: true }), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
+    madeira: P(0x9a6034, 0.6), metal: L(0x3d4650), moldura: L(0x59636b),
+    portao: L(0x3d4650), portao_nervura: L(0x59636b), // R03: portoes com material proprio (mesmas cores), para as opcoes de acabamento
     vidro: L(0xa6d8e8, { transparent: true, opacity: 0.35, depthWrite: false }),
-    forro: L(0xfbfbf8), calha: L(0x6b7178), calha_servico: L(0x6b7178), rufo: L(0xb4babe), granito: L(0xffffff, { map: texturaGranito() }), metalon: L(0x4c5159),
-    telha: L(0xffffff, { map: texturaTelha() }), telha_sub: L(0x8a4a2c),
+    forro: L(0xfbfbf8), calha: L(0x6b7178), calha_servico: L(0x6b7178), calha_encosto: L(0x6b7178), rufo: L(0xb4babe), granito: L(0xffffff, { map: texturaGranito() }), metalon: L(0x4c5159),
+    telha: P(0xffffff, 0.85, { map: texturaTelha() }), telha_sub: L(0x8a4a2c),
     caixa: L(0x2f78b8), apoio: L(0x9c9c96), moveis: L(0xb8a58a),
-    piso_porcelanato: L(0xe0d1b0), piso_ceramica: L(0xe0d1b0), // 26/11: piso bege areia em tudo (garagem inclusive)
-     piso_concreto: L(0xb4b4b0), piso_grama: L(0x9dc27a),
+    piso_porcelanato: P(COR_PISO.porcelanato, 0.5), piso_ceramica: P(COR_PISO.ceramica, 0.8), // 26/11: piso bege areia em tudo (garagem inclusive)
+     piso_concreto: L(COR_PISO.concreto), piso_grama: L(COR_PISO.grama),
     lote: L(0xd9dccd),
     rodape: L(0xd8cfbd), ralo: L(0xc9ced1), ralo_fundo: L(0x1d2226), alcapao: L(0xf3f3ef), alcapao_moldura: L(0xcfcfc9),
-    calcada: L(0xbdbab2), rua: L(0x45484c), guia: L(0xa8a8a2), lixeira: L(0x15171a),
+    calcada: P(0xbdbab2, 0.95), rua: L(0x45484c), guia: L(0xa8a8a2), lixeira: L(0x15171a),
     muro_porta: L(0x6a737b), correio: L(0x8a2f26), varal: L(0xaeb4b8), arandela: L(0x2b2f33),
     lente: new THREE.MeshLambertMaterial({ color: 0xfff1cf, emissive: 0x000000, side: THREE.DoubleSide }),
   };
@@ -312,7 +321,7 @@ function rufosParede({ a, b, esp, base, topo, roofZ, cabeca, tipo, saida, mat, c
     const flap = pls.map((w) => contra && w !== null);
     // V26/11: topo coberto pela telha (no eixo da parede) nao leva capa: ela furaria a telha inclinada
     const zc = roofZ(x, y), coberto = zc !== null && zc >= t + FOLGA_TELHA - 0.005;
-    P.push({ x, y, t, pls, flap, cat: !alto ? (cabeca ? 'cabeca' : 'nada') : (flap[0] || flap[1]) && !coberto ? 'cap' : 'nada' });
+    P.push({ x, y, t, pls, flap, cat: !alto ? (cabeca && t > base - 0.005 ? 'cabeca' : 'nada') : (flap[0] || flap[1]) && !coberto ? 'cap' : 'nada' });
   }
   // trechos continuos de mesma categoria (segmento k->k+1 so conta se os dois pontos concordam)
   const runs = [];
@@ -453,6 +462,8 @@ export function construirCasa(d, opts = {}) {
   const roofProprio = criarRoofZ([d]);
   const topoTelha = (x, y, nx, ny, esp) => {
     let z = roofProprio(x, y);
+    // V27/11: ponta da parede dentro da espessura do paredao (alem do eixo da divisa): vale a telha na divisa (sem dente em V)
+    if (z === null && sinal * y < 0.002 && Math.abs(y) < 0.2) z = roofProprio(x, sinal * 0.002);
     for (const s of [1, -1]) {
       if (z !== null) break;
       const w = roofProprio.planos(x + s * nx * 0.2, y + s * ny * 0.2);
@@ -461,11 +472,36 @@ export function construirCasa(d, opts = {}) {
     return z === null ? null : z - FOLGA_TELHA;
   };
 
+  // Ajuste da REV01 (V27/11): a caixa d'agua apoia nas paredes; sob ela a alvenaria para na base da caixa (a parede
+  // Circulacao/W.C. subia ate a telha por dentro do volume da caixa e ela aparecia fatiada). (nx, ny) = normal unitaria da parede.
+  const cxA = d.cobertura.caixa_dagua;
+  const sobCaixa = (x, y, z, nx, ny, esp) => {
+    if (!cxA) return z;
+    const dx = x - cxA.centro[0], dy = y - cxA.centro[1], R = cxA.diametro / 2;
+    const lat = Math.abs(dx * nx + dy * ny), ao = Math.abs(-dx * ny + dy * nx);
+    if (lat >= R + esp / 2) return z;
+    return ao < Math.sqrt(R * R - Math.max(0, lat - esp / 2) ** 2) + 0.1 ? Math.min(z, cxA.centro[2]) : z;
+  };
+
+  /** V27/11: cota mais baixa da telha propria (menos a folga) no eixo a->b, limitada a `base`. */
+  const corteSobTelha = (a, b, base) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+    let corte = base;
+    for (let k = 0; k <= n; k++) {
+      const z = roofProprio(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+      if (z !== null) corte = Math.min(corte, z - FOLGA_TELHA);
+    }
+    return corte;
+  };
+
   /** parede/muro com empena ate a telha quando exposta; `sobe` false: fica na altura base, so com a chapa de cabeca. */
   function paredeComEmpena(a, b, esp, base, matBase, exposta, sobe = true, contra = true) {
-    faixa(ac(matBase), a, b, esp, Z_BASE, base);
-    if (!exposta) return;
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // V27/11 (TELHADO REV01): parede da casa sob a agua principal que desce abaixo do pe-direito (Cozinha/Sala do 03A junto
+    // ao muro lateral): a alvenaria para sob a telha, sem atravessa-la. `corte` = cota mais baixa da telha (menos a folga) no eixo.
+    const corte = matBase === 'parede' && exposta && sobe ? corteSobTelha(a, b, base) : base;
+    faixa(ac(matBase), a, b, esp, Z_BASE, corte);
+    if (!exposta) return;
     const nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
     const tipo = matBase === 'muro' ? 'muro' : 'parede';
     if (!sobe) {
@@ -475,9 +511,9 @@ export function construirCasa(d, opts = {}) {
     }
     const topo = (x, y) => {
       const t = topoTelha(x, y, nx, ny, esp);
-      return t === null ? base : Math.max(base, t);
+      return sobCaixa(x, y, t === null ? base : corte < base ? t : Math.max(base, t), nx, ny, esp);
     };
-    faixa(ac('empena'), a, b, esp, base, topo);
+    faixa(ac('empena'), a, b, esp, corte, topo);
     rufosParede({ a, b, esp, base, topo, roofZ, cabeca: true, tipo, saida, mat: M.rufo, contra });
   }
 
@@ -584,12 +620,12 @@ export function construirCasa(d, opts = {}) {
     const ux = Math.cos(ab.angulo), uy = Math.sin(ab.angulo), w = ab.largura;
     if (ab.tipo === 'portao') {
       const pa = [ab.centro[0] - ux * w / 2, ab.centro[1] - uy * w / 2], pb = [ab.centro[0] + ux * w / 2, ab.centro[1] + uy * w / 2];
-      faixa(ac('metal'), pa, pb, 0.05, 0.05, ab.altura);
+      faixa(ac('portao'), pa, pb, 0.05, 0.05, ab.altura);
       // T9: modulacao vertical do portao (nervuras a cada ~15 cm, como as linhas da prancha)
       const nr = Math.max(1, Math.round(w / 0.15));
       for (let k = 1; k < nr; k++) {
         const t = k / nr, px = pa[0] + (pb[0] - pa[0]) * t, py = pa[1] + (pb[1] - pa[1]) * t;
-        faixa(ac('moldura'), [px, py], [px + ux * 0.025, py + uy * 0.025], 0.062, 0.1, ab.altura - 0.05);
+        faixa(ac('portao_nervura'), [px, py], [px + ux * 0.025, py + uy * 0.025], 0.062, 0.1, ab.altura - 0.05);
       }
       continue;
     }
@@ -601,13 +637,14 @@ export function construirCasa(d, opts = {}) {
     const exposta = lateralExposta(a, b, esp);
     const nx = -uy, ny = ux;
     if (ab.peitoril > 0.001) faixa(ac('parede'), a, b, esp, Z_BASE, ab.peitoril);
-    faixa(ac('parede'), a, b, esp, z1, PD);
+    const corteV = exposta ? Math.max(z1, corteSobTelha(a, b, PD)) : PD; // V27/11: verga sob a telha que desce abaixo do pe-direito
+    faixa(ac('parede'), a, b, esp, z1, corteV);
     if (exposta) {
       const topo = (x, y) => {
         const t = topoTelha(x, y, nx, ny, Math.abs(c[1]) < 0.2);
-        return t === null ? PD : Math.max(PD, t);
+        return sobCaixa(x, y, t === null ? PD : corteV < PD ? Math.max(corteV, t) : Math.max(PD, t), nx, ny, esp);
       };
-      faixa(ac('empena'), a, b, esp, PD, topo);
+      faixa(ac('empena'), a, b, esp, corteV, topo);
       rufosParede({ a, b, esp, base: PD, topo, roofZ, cabeca: true, tipo: 'parede', saida, mat: M.rufo });
     }
     if (ab.tipo === 'janela') {
@@ -724,10 +761,7 @@ export function construirCasa(d, opts = {}) {
     // box do W.C.: parte do fundo alem da linha de moveis que cruza a largura toda (a mais afastada da porta)
     const { box, boxLinhas } = achaBox();
     // piso do ambiente vem do acabamentos.json (texto livre); o do JSON do desenho so vale se faltar
-    const tipoPiso = (a) => {
-      const t = String((acab[a.nome] && acab[a.nome].piso) || a.piso || '').toLowerCase();
-      return t.startsWith('porcel') ? 'porcelanato' : t.startsWith('cer') ? 'ceramica' : t.startsWith('gram') ? 'grama' : t.startsWith('concr') ? 'concreto' : a.piso;
-    };
+    const tipoPiso = (a) => tipoPisoAcab(a, acab);
     const pisoMesh = (pts, a, nivel, i, extra = {}) => {
       const a1 = new Acum();
       poligonoPlano(a1, pts, () => nivel + i * PISO_DZ);
@@ -863,7 +897,7 @@ export function construirCasa(d, opts = {}) {
       sub.aberturas.add(gb);
     }
 
-    // alcapao 60x60 no forro da Circulacao (longe da caixa d'agua, que fica sobre o W.C.)
+    // alcapao 60x60 no forro da Circulacao (longe da caixa d'agua, que fica sobre a Circulacao em frente ao W.C.)
     const circ = d.ambientes.find((a) => a.nome === 'Circulacao');
     if (circ) {
       const xs = circ.poligono.map((p) => p[0]), ys = circ.poligono.map((p) => p[1]);
@@ -1033,7 +1067,28 @@ export function construirCasa(d, opts = {}) {
   detalhes();
 
   // ---- forro de gesso (so no corpo fechado)
-  for (const a of d.ambientes) if (a.coberto && !ABERTOS.has(a.nome)) poligonoPlano(ac('forro'), a.poligono, () => d.cobertura.forro_z);
+  // V27/11 (TELHADO REV01): onde a agua principal desce abaixo do forro (Cozinha/Sala do 03A junto ao muro lateral) o forro
+  // acompanha a telha por baixo da estrutura (provisorio, a decidir); no resto fica plano em forro_z
+  {
+    const agC = d.cobertura.aguas.find((w) => w.caimento === 'corredor'), plC = agC ? planoDe(agC.poligono_3d) : null;
+    const zSob = (p) => plC.a * p[0] + plC.b * p[1] + plC.c - FORRO_SOB_TELHA;
+    const fz = d.cobertura.forro_z;
+    const recorte = (pts, f) => { // parte do poligono em que f >= 0 (f linear)
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length], fp = f(p), fq = f(q);
+        if (fp >= 0) out.push(p);
+        if ((fp > 1e-9 && fq < -1e-9) || (fp < -1e-9 && fq > 1e-9)) out.push([p[0] + (q[0] - p[0]) * fp / (fp - fq), p[1] + (q[1] - p[1]) * fp / (fp - fq)]);
+      }
+      return out;
+    };
+    for (const a of d.ambientes) if (a.coberto && !ABERTOS.has(a.nome)) {
+      if (!plC || a.poligono.every((p) => zSob(p) >= fz)) { poligonoPlano(ac('forro'), a.poligono, () => fz); continue; }
+      const alto = recorte(a.poligono, (p) => zSob(p) - fz), baixo = recorte(a.poligono, (p) => fz - zSob(p));
+      if (alto.length >= 3) poligonoPlano(ac('forro'), alto, () => fz);
+      if (baixo.length >= 3) poligonoPlano(ac('forro'), baixo, (p) => Math.min(fz, zSob(p)));
+    }
+  }
 
   // ---- moveis em volumes baixos (so polilinhas fechadas)
   for (const peca of [...construirMoveis(d, (nome) => (FORA.has(nome) ? Z_FORA : 0)).children]) sub.moveis.add(peca);
@@ -1137,9 +1192,29 @@ export function construirCasa(d, opts = {}) {
       ac('telha_sub').quad(a, b, [b[0], b[1], b[2] - TELHA_ESP], [a[0], a[1], a[2] - TELHA_ESP]);
     }
   }
-  const cc = cob.calha_central, cf = cob.calha_frontal;
-  faixa(ac('calha'), [cc.x0, cc.y], [cc.x1, cc.y], 0.3, cc.z - 0.08, cc.z + 0.02);
+  // V27/11 (TELHADO REV01): sem calha central (a agua principal cai livre no corredor lateral); fica a frontal da garagem
+  const cf = cob.calha_frontal;
   faixa(ac('calha'), [cf.x, cf.y0], [cf.x, cf.y1], 0.2, cf.z - 0.08, cf.z + 0.02);
+  // quad com a normal coerente nas duas casas (a casa de y < 0 e espelhada)
+  const quadS = (acum, a, b, c, e) => (sinal > 0 ? acum.quad(a, b, c, e) : acum.quad(b, a, e, c));
+  for (const ce of cob.calhas_encosto || []) {
+    // V27/11: calha de encosto no muro lateral, so no trecho em que a agua principal chega ao muro abaixo do topo dele;
+    // contrarrufo chumbado no muro (chapa na face + aba embutida) e avental sobre a telha
+    const o = CALHA_SERVICO_LARG / 2, yi = ce.y - sinal * o;
+    faixa(ac('calha_encosto'), [ce.x0, yi], [ce.x1, yi], CALHA_SERVICO_LARG, ce.z - 0.08, ce.z + 0.02);
+    const agE = cob.aguas.find((w) => w.nome === ce.agua), plE = planoDe(agE.poligono_3d);
+    const zT = (y) => plE.a * ce.x0 + plE.b * y + plE.c + 0.006;
+    const yf = ce.y - sinal * 0.004, ya = ce.y - sinal * CONTRA_AVENTAL, zi = Math.min(ce.z + CONTRA_ALTURA + 0.03, MURO_H - 0.01);
+    const aCE = new Acum();
+    // Ajuste da REV01: com o apoio em 3,20 a telha chega na cota do topo do muro (2,50): nao ha muro acima da telha para a
+    // chapa subir; fica a calha e o avental (a chapa so e desenhada quando sobra muro acima da telha)
+    if (zi > zT(yf) + 0.02) quadS(aCE, [ce.x1, yf, zi], [ce.x0, yf, zi], [ce.x0, yf, zT(yf)], [ce.x1, yf, zT(yf)]);
+    quadS(aCE, [ce.x1, yf, zT(yf)], [ce.x0, yf, zT(yf)], [ce.x0, ya, zT(ya)], [ce.x1, ya, zT(ya)]);
+    const mE = aCE.mesh(M.rufo);
+    mE.name = 'contrarrufo_encosto';
+    mE.userData = { agua: ce.agua, x0: ce.x0, x1: ce.x1, y: ce.y, z_borda: ce.z, descida: ce.descida };
+    sub.rufo_telhado.add(mE);
+  }
   for (const ag of cob.aguas.filter((x) => x.nome === 'servico')) {
     // calha na borda baixa (junto ao muro lateral), deslocada para dentro do lote
     const zmin = Math.min(...ag.poligono_3d.map((p) => p[2]));
@@ -1182,7 +1257,8 @@ export function construirCasa(d, opts = {}) {
     const agF = cob.aguas.find((w) => w.nome === fm.agua), plF = agF ? planoDe(agF.poligono_3d) : null;
     const V = (i, s) => {
       const x = P[i][0] + s * nx * e, y = P[i][1] + s * ny * e;
-      const z = i < 2 ? P[i][2] - 0.001 : (plF ? plF.a * x + plF.b * y + plF.c : P[i][2]) - TELHA_ESP - 0.002;
+      // V27/11: o paredao da divisa passa da telha: o topo e a cota do JSON (telha mais alta + folga), sem descontar a telha
+      const z = i < 2 ? P[i][2] - 0.001 : fm.paredao ? P[i][2] : (plF ? plF.a * x + plF.b * y + plF.c : P[i][2]) - TELHA_ESP - 0.002;
       return [x, y, z];
     };
     const aF = new Acum();
@@ -1193,8 +1269,33 @@ export function construirCasa(d, opts = {}) {
     }
     const m = aF.mesh(M.muro);
     m.name = 'fechamento_muro';
-    m.userData = { lado: fm.lado, agua: fm.agua, espessura: fm.espessura, indice: k };
+    m.userData = { lado: fm.lado, agua: fm.agua, espessura: fm.espessura, indice: k, paredao: !!fm.paredao };
     sub.externo.add(m);
+    if (fm.paredao) {
+      // V27/11: capa em cima do paredao (meia capa por casa, com aba caindo para o proprio lado) e rufo do proprio lado no
+      // encontro com a telha (chapa subindo na face + avental sobre a telha): somadas as duas casas, rufo dos dois lados
+      const x0 = Math.min(...P.map((q) => q[0])), x1 = Math.max(...P.map((q) => q[0])), zt = Math.max(...P.map((q) => q[2]));
+      const yf = P[0][1] + sinal * e, yb = yf + sinal * RUFO_LADO, zc = zt + RUFO_ESP;
+      const aCp = new Acum();
+      quadS(aCp, [x0, 0, zc], [x1, 0, zc], [x1, yb, zc], [x0, yb, zc]);
+      quadS(aCp, [x0, yb, zc], [x1, yb, zc], [x1, yb, zc - RUFO_ABA], [x0, yb, zc - RUFO_ABA]);
+      const mC = aCp.mesh(M.rufo);
+      mC.name = 'capa_paredao';
+      mC.userData = { tipo: 'paredao', x0, x1, topo: zt };
+      sub.rufo_muro.add(mC);
+      // Ajuste da REV01 (V27/11): paredao continuo ate o mesmo x nas duas casas; cada trecho arremata na telha que
+      // encosta nele (`agua` do JSON: a principal no corpo, a da garagem a frente dele), sempre do proprio lado
+      const agP = cob.aguas.find((w) => w.nome === (fm.agua || 'principal')), plP = planoDe(agP.poligono_3d);
+      const zT = (x, y) => plP.a * x + plP.b * y + plP.c + 0.006;
+      const yr = yf + sinal * 0.004, ya = yf + sinal * CONTRA_AVENTAL;
+      const aR = new Acum();
+      quadS(aR, [x0, yr, zT(x0, yr) + CONTRA_ALTURA], [x1, yr, zT(x1, yr) + CONTRA_ALTURA], [x1, yr, zT(x1, yr)], [x0, yr, zT(x0, yr)]);
+      quadS(aR, [x0, yr, zT(x0, yr)], [x1, yr, zT(x1, yr)], [x1, ya, zT(x1, ya)], [x0, ya, zT(x0, ya)]);
+      const mR = aR.mesh(M.rufo);
+      mR.name = 'rufo_paredao';
+      mR.userData = { tipo: 'paredao', x0, x1, agua: agP.nome, z_telha: cob.paredao.z_telha, altura: CONTRA_ALTURA };
+      sub.rufo_telhado.add(mR);
+    }
     if (fm.viga) {
       // V26/11: viga da passagem (do muro ate a parede da casa), mesmo material da viga de respaldo; passagem livre abaixo
       const { x: vx, y: vy, z: vz } = fm.viga;
@@ -1209,14 +1310,11 @@ export function construirCasa(d, opts = {}) {
   const METALON_W = 0.05, METALON_DZ = TELHA_ESP + 0.01 + METALON_W / 2 + 0.02;
   for (const e of cob.estrutura_metalon) tubo(ac('metalon'), [e.a[0], e.a[1], e.a[2] - METALON_DZ], [e.b[0], e.b[1], e.b[2] - METALON_DZ], METALON_W);
 
-  // ---- caixa d'agua 1000 L sobre o forro, apoiada nas paredes do W.C.
+  // ---- caixa d'agua 1000 L sobre a Circulacao (V27/11), encostada no paredao: barrotes da parede da divisa ate a
+  // borda da caixa, passando sobre a parede Circulacao/W.C. (apoiada nas paredes)
   const cx = cob.caixa_dagua;
-  const wc = d.ambientes.find((a) => a.nome === 'W.C.');
-  if (wc) {
-    const xs = wc.poligono.map((p) => p[0]);
-    for (const dy of [-0.4, 0.4]) {
-      faixa(ac('apoio'), [Math.min(...xs) - 0.06, cx.centro[1] + dy], [Math.max(...xs) + 0.06, cx.centro[1] + dy], 0.08, d.cobertura.forro_z, cx.centro[2]);
-    }
+  for (const dx of [-0.4, 0.4]) {
+    faixa(ac('apoio'), [cx.centro[0] + dx, sinal * 0.04], [cx.centro[0] + dx, cx.centro[1] + sinal * cx.diametro / 2], 0.08, d.cobertura.forro_z, cx.centro[2]);
   }
   // perfil real (Fortlev 1000 L): corpo cilindrico ate altura_borda e tampa abaulada subindo ate `altura` no centro; base em centro[2]
   {
@@ -1235,8 +1333,8 @@ export function construirCasa(d, opts = {}) {
   const destino = {
     parede: sub.paredes, mureta: sub.paredes, muro: sub.externo, fachada_faixa: sub.externo, lote: sub.pisos,
     piso_porcelanato: sub.pisos, piso_ceramica: sub.pisos, piso_concreto: sub.pisos, piso_grama: sub.pisos,
-    empena: sub.empenas, madeira: sub.aberturas, metal: sub.aberturas, moldura: sub.aberturas, vidro: sub.aberturas,
-    forro: sub.forro, telha: sub.cobertura, telha_sub: sub.cobertura, calha: sub.cobertura, calha_servico: sub.cobertura, metalon: sub.metalon, moveis: sub.moveis, apoio: sub.caixa,
+    empena: sub.empenas, madeira: sub.aberturas, metal: sub.aberturas, moldura: sub.aberturas, portao: sub.aberturas, portao_nervura: sub.aberturas, vidro: sub.aberturas,
+    forro: sub.forro, telha: sub.cobertura, telha_sub: sub.cobertura, calha: sub.cobertura, calha_servico: sub.cobertura, calha_encosto: sub.cobertura, metalon: sub.metalon, moveis: sub.moveis, apoio: sub.caixa,
   };
   for (const nome in A) {
     if (A[nome].vazio()) continue;
@@ -1257,6 +1355,7 @@ export function construirCasa(d, opts = {}) {
     for (const o of sub.moveis.children) if (o.name === 'bancada' || o.name === 'tanque') { const b = o.userData.bbox; faixas.push({ b, z0: 0.83, z1: 1.5 }); }
     const wc = d.ambientes.find((a) => a.nome === 'W.C.');
     const col = new Float32Array(pos.count * 3);
+    const externas = []; // R03: vertices das faces externas (as opcoes de acabamento trocam so a cor delas)
     for (let q = 0; q + 3 < pos.count; q += 4) { // cada quad tem 4 vertices proprios: cor pelo centro
       let x = 0, y = 0, z = 0;
       for (let k = 0; k < 4; k++) { x += pos.getX(q + k) / 4; y += pos.getY(q + k) / 4; z += pos.getZ(q + k) / 4; }
@@ -1276,11 +1375,13 @@ export function construirCasa(d, opts = {}) {
         }
       }
       for (let k = 0; k < 4; k++) { col[(q + k) * 3] = c.r; col[(q + k) * 3 + 1] = c.g; col[(q + k) * 3 + 2] = c.b; }
+      if (c === cExt) externas.push(q, q + 1, q + 2, q + 3);
       // R01 27/11: a parede geminada e desenhada pelas duas casas; a face do lado do vizinho recua 3 mm para nao disputar
       // o mesmo plano com a face interna (branca) que o vizinho desenha ali (era a hachura cinza/branca nas paredes da divisa)
       if ([0, 1, 2, 3].every((k) => sinal * pos.getY(q + k) < -0.02)) for (let k = 0; k < 4; k++) pos.setY(q + k, pos.getY(q + k) + sinal * 0.003);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.userData.externas = externas;
   }
 }
 
