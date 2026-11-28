@@ -3,7 +3,7 @@ import { montarParadas, iniciarTour } from './tour.js';
 import { posicaoSol } from './sol.js';
 import { criarCaminhada } from './caminhar.js';
 import { criarNoite } from './noite.js';
-import { luzDia, luzNoite } from './luz-r04.js';
+import { luzDia, luzNoite, luzNoturnaLocal } from './luz-r04.js';
 import { carregarSAO, criarPos, vigiarQuadros } from './pos-r04.js';
 import { PALETAS, criarAcabamentos } from './paletas.js';
 import { pacoteCompleto } from './archviz/ws5_rede.js';
@@ -264,6 +264,9 @@ async function iniciar3D() {
     encerrado = true;
     observadorTamanho.disconnect();
     descartarWs2();
+    app.archviz?.ws4?.noite.descartar();
+    app.archviz?.ws4?.entorno.descartar();
+    scene.fog = null;
     pos?.dispose();
     pos = null;
   });
@@ -275,6 +278,15 @@ async function iniciar3D() {
     if (!precisa) { vigia.reiniciar(); return; }
     precisa = false;
     seguirNoite();
+    const ws4 = app.archviz?.ws4;
+    if (ws4) {
+      const qualidade = perfilPos();
+      const transicaoCeu = ws4.entorno.atualizar({
+        hora: app.sol.hora, noite: app.noite, qualidade, alturaCamera: camera.position.y,
+      });
+      const transicaoLuzes = ws4.noite.atualizar();
+      if (transicaoCeu || transicaoLuzes) pedir();
+    }
     const pausa = ws2 ? motivoPausa() : ocupado();
     let permitido = posPedido && !pausa && app.texturas?.estado !== 'carregando'
       && (ws2 ? ws2.disponivel : !!pos);
@@ -444,6 +456,7 @@ async function iniciar3D() {
     Object.assign(app.sol, { mes, dia, hora, az: p.az, el: p.el });
     const r = Math.PI / 180, ce = Math.cos(p.el * r);
     const dir = [Math.cos(p.az * r) * ce, -Math.sin(p.az * r) * ce, Math.sin(p.el * r)];
+    orientarCeu();
     const alvo = sol.target.position;
     sol.position.set(alvo.x + dir[0] * 60, alvo.y + dir[2] * 60, alvo.z - dir[1] * 60);
     luzDia.value = app.noite ? 0 : Math.max(0, Math.min(1, (p.el + 2) / 20));
@@ -463,6 +476,12 @@ async function iniciar3D() {
     pedir();
   };
   // R03: noite = ceu escuro, sol apagado e os pontos de luz quente das luminarias (noite.js); de dia nada disso existe
+  function orientarCeu() {
+    // Centro do sol no HDR do WS3: coluna 1229 de 2048 na projeção equiretangular.
+    const azimuteHdr = 2 * Math.PI * ((1229.5 / 2048) - 0.5);
+    const rad = Math.PI / 180;
+    app.archviz?.ws4?.entorno.definirRotacaoCeu(azimuteHdr - app.sol.az * rad, app.sol.el * rad);
+  }
   const COR_CEU_NOITE = 0x0a1020, HEMI_NOITE = [0x7f93c2, 0x23252e];
   let HEMI_DIA = [hemi.color.getHex(), hemi.groundColor.getHex()];
   function definirHemiWs2() {
@@ -485,14 +504,16 @@ async function iniciar3D() {
     sol.intensity = 0;
     hemi.color.set(HEMI_NOITE[0]);
     hemi.groundColor.set(HEMI_NOITE[1]);
-    hemi.intensity = 0.17;
-    c3.acenderArandelas(casasLista(), true, 1.2);
+    const completo = !!app.archviz?.ws4;
+    hemi.intensity = completo ? 0.30 : 0.17;
+    c3.acenderArandelas(casasLista(), true, completo ? 3.0 : 1.2);
   }
   app.noite = false;
   app.definirNoite = (on) => {
     app.noite = !!on;
     luzNoite.value = Number(app.noite);
     noite.definir(app.noite);
+    app.archviz?.ws4?.noite.definir(app.noite);
     if ($('solNoite').checked !== app.noite) $('solNoite').checked = app.noite;
     $('solData').disabled = $('solHora').disabled = app.noite;
     if (app.texturas && app.texturas.reflexo) app.texturas.reflexo(app.noite ? REFLEXO_NOITE : app.texturas.reflexo_dia);
@@ -600,6 +621,50 @@ async function iniciar3D() {
     mostrarTelhado3D(estado.telhado || !!estado.andar);
   };
 
+  const carregarWs4 = () => Promise.all([
+    import('./archviz/ws4_entorno.js'), import('./archviz/ws4_noite.js'),
+  ]);
+  const instalarWs4 = ([{ criarEntorno }, { criarNoiteArchviz }]) => {
+    if (encerrado) return;
+    const qualidade = perfilPos();
+    const base = casas3d[dados[0].lote];
+    const pisosUrbanos = {
+      rua: base.getObjectByName('rua'), calcada: base.getObjectByName('calcada'),
+    };
+    const entorno = criarEntorno({
+      dadosCasas: dados, ambiente: app.archviz.ambiente, qualidade, acabamentos, parametros, pisosUrbanos,
+    });
+    // Pintura grafite: a camada de tinta difunde a luz e preserva o contraste das nervuras.
+    for (const mat of [mats.portao, mats.portao_nervura]) {
+      mat.metalness = 0.18;
+      mat.roughness = 0.72;
+      const anterior = mat.onBeforeCompile;
+      const chave = mat.customProgramCacheKey();
+      mat.customProgramCacheKey = () => chave + '|ws4-portao';
+      mat.onBeforeCompile = (shader, renderizador) => {
+        anterior.call(mat, shader, renderizador);
+        shader.uniforms.uWs4NoitePortao = luzNoite;
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uWs4NoitePortao;')
+          .replace('#include <color_fragment>', `
+            #include <color_fragment>
+            diffuseColor.rgb *= mix(1.80, 1.0, uWs4NoitePortao);
+          `);
+      };
+      mat.needsUpdate = true;
+    }
+    const noite = criarNoiteArchviz({ raiz, casas: dados, casas3d, roofZ, qualidade });
+    raiz.add(entorno.grupo);
+    scene.fog = entorno.fog;
+    app.archviz.ws4 = { entorno, noite };
+    luzNoturnaLocal.value = 1;
+    orientarCeu();
+    noite.definir(app.noite);
+    if (app.noite) aplicarNoite();
+    pedir();
+    return entorno;
+  };
+
   // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
   app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
   if (consulta.get('tex') !== '0') {
@@ -638,8 +703,8 @@ async function iniciar3D() {
         console.warn('texturas indisponiveis: fica a cor chapada');
       });
     const carregarCompleto = async () => {
-      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }, casasWs1] = await Promise.all([
-        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'), prepararWs1(),
+      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }, casasWs1, modulosWs4] = await Promise.all([
+        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'), prepararWs1(), carregarWs4(),
       ]);
       // O PMREM e a transmissão também usam buffers que exigem o suporte do perfil completo.
       const suportaHdr = suportaComposicao();
@@ -654,6 +719,7 @@ async function iniciar3D() {
       if (!catalogo.man) {
         instalarWs1(casasWs1);
         ambiente?.descartar();
+        instalarWs4(modulosWs4);
         Object.assign(app.texturas, { estado: 'falhou', falhas: catalogo.falhas });
         return;
       }
@@ -667,6 +733,8 @@ async function iniciar3D() {
       const resumo = app.archviz.resumo = resolverMateriais(raiz, catalogo);
       mats.vidro.envMap = ambiente?.env ?? null;
       obterAcabamentos();
+      const entorno = instalarWs4(modulosWs4);
+      if (entorno) resolverMateriais(entorno.terreno, catalogo);
 
       const reflexoDia = 0.12;
       const vidroEPolidos = new Map([
@@ -729,10 +797,11 @@ async function iniciar3D() {
     };
     requestAnimationFrame(() => requestAnimationFrame(carregar));
   } else if (consulta.get('pacote') === 'completo') {
-    prepararWs1().then(casasWs1 => {
+    Promise.all([prepararWs1(), carregarWs4()]).then(([casasWs1, modulosWs4]) => {
       app.archviz = { pacote: 'completo', qualidade: qualidadePbr };
       for (const casa of casasWs1) casa.removerAntigos();
       instalarWs1(casasWs1);
+      instalarWs4(modulosWs4);
     }).catch(erro => { app.texturas.erroPacote = String(erro); });
   }
   app.tem3d = true;

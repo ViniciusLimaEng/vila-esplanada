@@ -2,6 +2,7 @@ import { centroide } from './planta.js';
 
 export const luzDia = { value: 1 };
 export const luzNoite = { value: 0 };
+export const luzNoturnaLocal = { value: 0 };
 
 // Atribui a cada face as fontes do seu cômodo, isolando os outros ambientes.
 export function fontesInternas(dados, roofZ, dentro) {
@@ -61,6 +62,7 @@ export function iluminarAcabamento(mat, forro = false) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.luzDia = luzDia;
     sh.uniforms.luzNoite = luzNoite;
+    sh.uniforms.luzNoturnaLocal = luzNoturnaLocal;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `
 #include <common>
 attribute vec3 pontoComodo, tetoComodo;
@@ -80,7 +82,7 @@ vAbertura2 = aberturaComodo2;
 vAbertura3 = aberturaComodo3;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `
 #include <common>
-uniform float luzDia, luzNoite;
+uniform float luzDia, luzNoite, luzNoturnaLocal;
 varying vec3 vPontoComodo, vPosComodo, vTetoComodo;
 varying vec4 vLimitesComodo;
 varying vec4 vAbertura0, vAbertura1, vAbertura2, vAbertura3;
@@ -99,7 +101,9 @@ if (interno) {
   float luzPlafon = ${forro ? '0.23 + 2.30 / (1.0 + 3.6 * dot(plafon.xy, plafon.xy))'
     : '0.19 + 1.90 / (1.0 + 0.95 * dot(plafon, plafon))'};
   irradiance = mix(irradiance, vec3(luzComodo), luzDia);
-  irradiance = mix(irradiance, vec3(1.0, 0.66, 0.39) * luzPlafon, luzNoite);
+  vec3 noiteLegada = vec3(1.0, 0.66, 0.39) * luzPlafon;
+  vec3 noiteLocal = vec3(0.67, 0.57, 0.48) * (0.14 + 0.52 * max(luzPlafon - 0.19, 0.0));
+  irradiance = mix(irradiance, mix(noiteLegada, noiteLocal, luzNoturnaLocal), luzNoite);
 }
 #include <lights_fragment_end>
 if (interno) {
@@ -108,7 +112,7 @@ if (interno) {
   float aresta = ${forro ? 'min(d.x, d.y)' : 'min(abs(teto - vPosComodo.z), vPosComodo.z)'};
   float contato = mix(${forro ? '0.79' : '0.88'}, 1.0, smoothstep(0.0, ${forro ? '0.44' : '0.33'}, aresta));
   reflectedLight.indirectDiffuse *= contato;
-  reflectedLight.directDiffuse *= contato * (1.0 - luzNoite * ${forro ? '1.0' : '0.65'});
+  reflectedLight.directDiffuse *= contato * (1.0 - luzNoite * mix(${forro ? '1.0' : '0.65'}, ${forro ? '0.72' : '0.15'}, luzNoturnaLocal));
 }`);
   };
 }
