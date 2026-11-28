@@ -209,7 +209,7 @@
       "escala_nota": "mesma peca do porcelanato"
     },
     "piso_ceramica": {
-      "rejunte": { "pecas": 6, "faixa_fonte": 0.044, "espessura": 0.003, "tom": 0.91 },
+      "rejunte": { "pecas": 6, "faixa_fonte": 0.044, "espessura": 0.010, "tom": 0.57 },
       "ao_intensidade": 0.18,
       "superficie": "ceramica antiderrapante (W.C., A. Servico, Garagem)",
       "material": "anti_skid_tiles",
@@ -334,7 +334,7 @@
       "relevo": 0.6
     },
     "ceramica_parede": {
-      "rejunte": { "pecas": 8, "faixa_fonte": 0.025, "espessura": 0.005, "tom": 0.95 },
+      "rejunte": { "pecas": 8, "faixa_fonte": 0.025, "espessura": 0.009, "tom": 0.67 },
       "ao_intensidade": 0.12,
       "superficie": "ceramica de parede (0,60 cozinha/A.Serv; box ate o forro; WC 1,50)",
       "material": "Tiles107",
@@ -371,7 +371,7 @@
     },
     "mdf": {
       "uv_mundo": true,
-      "contraste": 0.18,
+      "contraste": 0.66,
       "ao_intensidade": 0.08,
       "superficie": "MDF / tampos",
       "material": "laminate_floor_02",
@@ -387,7 +387,7 @@
     }
   },
   "ambiente": {
-    "arquivo": "ceu_1k.hdr",
-    "origem": "kloofendal_48d_partly_cloudy_puresky"
+    "arquivo": "ceu_r04_2k.hdr",
+    "origem": "kloofendal_43d_clear_puresky"
   }
 }

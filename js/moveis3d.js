@@ -7,13 +7,16 @@ let _m = null;
 export function mats() {
   if (_m) return _m;
   const S = (color, rough = 0.7, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, side: THREE.DoubleSide, ...extra });
+  const F = (color, roughness, extra) => new THREE.MeshPhysicalMaterial({ color, roughness, side: THREE.DoubleSide, ...extra });
   _m = {
     tecido_sofa: S(0x6d7a86, 0.95), tecido_almofada: S(0xc7a35c, 0.95), tecido_almofada2: S(0xe7e1d2, 0.95),
     roupa_cama: S(0xf4f1ea, 0.92), edredom: S(0x5f7384, 0.95), cabeceira: S(0x7a5638, 0.65), estrado: S(0x8b6a4a, 0.7),
     mdf: S(0xd9d2c3, 0.55), mdf_escuro: S(0xc6bda9, 0.6), madeira: S(0x9a6034, 0.6), madeira_clara: S(0xc99a64, 0.6),
-    inox: S(0xc9ccd0, 0.3, 0.55), preto: S(0x1b1d20, 0.35, 0.1), vidro_preto: S(0x0d0f12, 0.12, 0.2),
-    branco: S(0xf3f4f2, 0.38), louca: S(0xfafaf8, 0.12), louca_fundo: S(0xcfd6d9, 0.2), granito: S(0x1f3a2e, 0.4),
-    cromado: S(0xd5d9dc, 0.18, 0.8), agua: S(0x2a3238, 0.1, 0.2), tampo_claro: S(0xc9c4b8, 0.45),
+    inox: F(0xc9ccd0, 0.36, { metalness: 0.78, anisotropy: 0.42 }), preto: S(0x1b1d20, 0.35, 0.1), vidro_preto: S(0x0d0f12, 0.12, 0.2),
+    branco: S(0xf3f4f2, 0.38), louca: F(0xfafaf8, 0.25, { clearcoat: 0.55, clearcoatRoughness: 0.18 }),
+    louca_fundo: F(0xfafaf8, 0.33, { clearcoat: 0.38, clearcoatRoughness: 0.24 }),
+    granito: F(0x1f3a2e, 0.29, { clearcoat: 0.74, clearcoatRoughness: 0.14 }),
+    cromado: F(0xd5d9dc, 0.2, { metalness: 0.92 }), agua: S(0x2a3238, 0.1, 0.2), tampo_claro: S(0xc9c4b8, 0.45),
     fallback: S(0xb8a58a, 0.8),
   };
   return _m;
@@ -100,18 +103,18 @@ const PECAS = {
     puxador(g, M, 0, D / 2 + 0.01, 0.285, 0.1, true);
   },
   mesa(g, W, D, M) {
-    caixa(g, M.madeira_clara, W, D, 0.04, 0, 0, 0.72);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) caixa(g, M.madeira, 0.06, 0.06, 0.72, sx * (W / 2 - 0.06), sy * (D / 2 - 0.06), 0);
-    caixa(g, M.madeira, W - 0.18, 0.04, 0.06, 0, D / 2 - 0.06, 0.64);
-    caixa(g, M.madeira, W - 0.18, 0.04, 0.06, 0, -D / 2 + 0.06, 0.64);
+    caixa(g, M.mdf, W, D, 0.04, 0, 0, 0.72);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) caixa(g, M.mdf_escuro, 0.06, 0.06, 0.72, sx * (W / 2 - 0.06), sy * (D / 2 - 0.06), 0);
+    caixa(g, M.mdf_escuro, W - 0.18, 0.04, 0.06, 0, D / 2 - 0.06, 0.64);
+    caixa(g, M.mdf_escuro, W - 0.18, 0.04, 0.06, 0, -D / 2 + 0.06, 0.64);
   },
   cadeira(g, W, D, M) { // encosto em y = -D/2
-    caixa(g, M.madeira_clara, W, D, 0.035, 0, 0, 0.43);
+    caixa(g, M.mdf, W, D, 0.035, 0, 0, 0.43);
     caixa(g, M.tecido_almofada2, W - 0.06, D - 0.1, 0.04, 0, 0.02, 0.465);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) caixa(g, M.madeira, 0.035, 0.035, 0.43, sx * (W / 2 - 0.03), sy * (D / 2 - 0.03), 0);
-    for (const sx of [-1, 1]) caixa(g, M.madeira, 0.035, 0.035, 0.45, sx * (W / 2 - 0.03), -D / 2 + 0.03, 0.465);
-    caixa(g, M.madeira_clara, W - 0.04, 0.03, 0.12, 0, -D / 2 + 0.03, 0.8);
-    caixa(g, M.madeira_clara, W - 0.04, 0.03, 0.1, 0, -D / 2 + 0.03, 0.62);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) caixa(g, M.mdf_escuro, 0.035, 0.035, 0.43, sx * (W / 2 - 0.03), sy * (D / 2 - 0.03), 0);
+    for (const sx of [-1, 1]) caixa(g, M.mdf_escuro, 0.035, 0.035, 0.45, sx * (W / 2 - 0.03), -D / 2 + 0.03, 0.465);
+    caixa(g, M.mdf, W - 0.04, 0.03, 0.12, 0, -D / 2 + 0.03, 0.8);
+    caixa(g, M.mdf, W - 0.04, 0.03, 0.1, 0, -D / 2 + 0.03, 0.62);
   },
   sofa(g, W, D, M, ex) {
     const braco = ex.braco ?? 0.15, enc = ex.encosto ?? 0.2;

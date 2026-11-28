@@ -7,8 +7,8 @@ export const COR_LUZ = 0xffd2a1;   // branco quente (~2900 K)
 const LUZ_FORCA = 5, LUZ_ALCANCE = 8, PLAFON_R = 0.14, PLAFON_H = 0.04;
 
 export function criarNoite({ THREE, raiz, casas, casas3d, roofZ }) {
-  const apagado = new THREE.MeshLambertMaterial({ color: 0xf1efe8 });
-  const aceso = new THREE.MeshBasicMaterial({ color: 0xffe6bf });
+  const apagado = new THREE.MeshBasicMaterial({ color: 0xf7f7f7, toneMapped: false });
+  const aceso = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const geo = new THREE.CylinderGeometry(PLAFON_R, PLAFON_R, PLAFON_H, 20);
   geo.rotateX(Math.PI / 2); // eixo do disco na vertical do sitio (z)
   const luminarias = [];

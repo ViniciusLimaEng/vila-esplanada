@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { tipoPiso as tipoPisoAcab, COR_PISO } from './acabamento.js';
 import { construirMoveis } from './moveis3d.js';
+import { atributosLuz, fontesInternas, iluminarAcabamento } from './luz-r04.js';
 export { mats as materiaisMoveis } from './moveis3d.js';
 
 const ABERTOS = new Set(['Garagem', 'A. Servico']); // cobertos mas sem fechamento: nao recebem forro nem empena
@@ -222,30 +223,36 @@ export function materiais() {
   const L = (cor, extra = {}) => new THREE.MeshLambertMaterial({ color: cor, side: THREE.DoubleSide, ...extra });
   // Superficies que recebem textura (texturas.js) sao PBR; a cor chapada daqui e a reserva e a cor final
   const P = (cor, rug, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: rug, metalness: 0, side: THREE.DoubleSide, ...extra });
+  const F = (color, roughness, extra = {}) => new THREE.MeshPhysicalMaterial({ color, roughness, side: THREE.DoubleSide, ...extra });
   const fachada = P(0xa9a9a5, 0.95);  // cor de reserva antes de carregar acabamentos.json
   const faixa = P(0x62666b, 0.95);   // faixa/detalhe em cinza mais escuro: barrado do muro da frente
   _mats = {
-    parede: P(0xffffff, 0.9, { vertexColors: true }), parede_interna: P(0xeef1f2, 0.9), ceramica_parede: P(0xf7f9f9, 0.72), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
+    parede: P(0xffffff, 0.9, { vertexColors: true }), parede_interna: P(0xeef1f2, 0.9), ceramica_parede: F(0xe1dace, 0.53, { clearcoat: 0.18, clearcoatRoughness: 0.4 }), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
     madeira: P(0x9a6034, 0.6), metal: L(0x3d4650), moldura: L(0x59636b),
     portao: P(0x3d4650, 0.75), portao_nervura: P(0x59636b, 0.75), medidores: P(0x3d4650, 0.76), // R03: portoes com material proprio (mesmas cores), para as opcoes de acabamento
-    vidro: L(0xa6d8e8, { transparent: true, opacity: 0.35, depthWrite: false }),
-    forro: P(0xfbfbf8, 0.96), calha: P(0x6b7178, 0.78), calha_servico: P(0x6b7178, 0.78), calha_encosto: P(0x6b7178, 0.78), rufo: P(0xb4babe, 0.76), granito: P(0x1f3a2e, 0.4), metalon: L(0x4c5159),
+    vidro: F(0xb9cbd6, 0.09, { side: THREE.FrontSide, transparent: true, opacity: 0.066, depthWrite: false, ior: 1.48 }),
+    forro: P(0xfbfbf8, 0.96), calha: P(0x6b7178, 0.78), calha_servico: P(0x6b7178, 0.78), calha_encosto: P(0x6b7178, 0.78), rufo: P(0xb4babe, 0.76), granito: F(0x1f3a2e, 0.42, { clearcoat: 0.28, clearcoatRoughness: 0.23 }), metalon: L(0x4c5159),
     telha: P(COR_TELHA, 0.96), telha_sub: L(0x8a4a2c),
-    caixa: L(0x2f78b8), apoio: P(0x9c9c96, 0.9), moveis: L(0xb8a58a),
+    caixa: F(0x2f78b8, 0.58, { clearcoat: 0.12, clearcoatRoughness: 0.5 }), apoio: P(0x9c9c96, 0.9), moveis: L(0xb8a58a),
     piso_porcelanato: P(COR_PISO.porcelanato, 0.5), piso_ceramica: P(COR_PISO.ceramica, 0.8), // 26/11: piso bege areia em tudo (garagem inclusive)
      piso_concreto: P(COR_PISO.concreto, 0.95), piso_grama: P(COR_PISO.grama, 0.95),
     lote: P(0xd9dccd, 0.95),
     rodape: P(0xd8cfbd, 0.5), ralo: L(0xc9ced1), ralo_fundo: L(0x1d2226), alcapao: L(0xf3f3ef), alcapao_moldura: L(0xcfcfc9),
     calcada: P(0xbdbab2, 0.95), rua: P(0x45484c, 0.95), guia: P(0xa8a8a2, 0.95), lixeira: L(0x15171a),
     muro_porta: L(0x6a737b), correio: L(0x8a2f26), varal: L(0xaeb4b8), arandela: L(0x2b2f33),
-    lente: new THREE.MeshLambertMaterial({ color: 0xfff1cf, emissive: 0x000000, side: THREE.DoubleSide }),
+    lente: new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x000000, side: THREE.DoubleSide }),
   };
-  // O forro branco recebe a luz indireta em luminancia; a luz direta continua respondendo ao modo noite.
-  _mats.forro.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `
-      irradiance = vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)));
-      #include <lights_fragment_end>`);
+  // A caixa fina tem uma face frontal em cada lado. A mistura direta preserva
+  // o fundo no render normal e na composição, com reflexo mais visível de raspão.
+  _mats.vidro.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float borda = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+      diffuseColor.a += 0.22 * pow(borda, 5.0);
+      #include <opaque_fragment>`);
   };
+  iluminarAcabamento(_mats.forro, true);
+  iluminarAcabamento(_mats.parede_interna);
+  iluminarAcabamento(_mats.ceramica_parede);
   return _mats;
 }
 
@@ -393,6 +400,7 @@ export function construirCasa(d, opts = {}) {
   const sinal = d.lote_poly.some((p) => p[1] > 0) ? 1 : -1;
   const fechados = d.ambientes.filter((a) => a.coberto && !ABERTOS.has(a.nome)).map((a) => a.poligono);
   const emFechado = (x, y) => fechados.some((poly) => pip(x, y, poly));
+  const fonteInterior = fontesInternas(d, roofZ, pip);
 
   const raiz = new THREE.Group();
   raiz.name = 'casa_' + d.lote;
@@ -572,6 +580,27 @@ export function construirCasa(d, opts = {}) {
       cur = Math.max(cur, t1);
     }
     if (L - cur > 0.01) paredes.push({ ...p, a: ponto(cur), b: ponto(L) });
+  }
+  // Na quina da área de serviço, dois trechos colineares se sobrepõem na
+  // espessura da parede transversal. A face exposta dessa emenda cintilava.
+  const servico = d.ambientes.find((a) => a.nome === 'A. Servico');
+  if (servico) {
+    for (const p of paredes) {
+      if (p.tipo !== 'parede' || Math.abs(p.a[0] - p.b[0]) > 1e-6) continue;
+      const [inicio, fim] = p.a[1] < p.b[1] ? [p.a, p.b] : [p.b, p.a];
+      const [x, y] = inicio;
+      const quina = servico.poligono.some(([qx, qy]) =>
+        Math.abs(Math.abs(x - qx) - p.esp / 2) < 0.002 && Math.abs(y - qy) < 0.002);
+      if (!quina) continue;
+      const anterior = paredes.find((q) => q !== p && q.tipo === p.tipo && q.esp === p.esp && q.altura === p.altura
+        && Math.abs(q.a[0] - x) < 1e-6 && Math.abs(q.b[0] - x) < 1e-6
+        && Math.min(q.a[1], q.b[1]) < y && Math.max(q.a[1], q.b[1]) > y
+        && Math.max(q.a[1], q.b[1]) - y <= p.esp + 0.003 && Math.max(q.a[1], q.b[1]) < fim[1]);
+      if (anterior) {
+        const ajustado = [x, Math.max(anterior.a[1], anterior.b[1])];
+        if (inicio === p.a) p.a = ajustado; else p.b = ajustado;
+      }
+    }
   }
   const naDivisa = (p) => Math.abs(p.a[1]) < 0.02 && Math.abs(p.b[1]) < 0.02;
   for (const p of paredes) {
@@ -1326,6 +1355,7 @@ export function construirCasa(d, opts = {}) {
     if (A[nome].vazio()) continue;
     const m = A[nome].mesh(M[nome]);
     m.name = nome;
+    if (nome === 'forro') atributosLuz(THREE, m.geometry, fonteInterior, 3);
     if (['parede', 'muro', 'mureta'].includes(nome)) revestir(m, nome, destino[nome]);
     else destino[nome].add(m);
   }
@@ -1387,6 +1417,7 @@ export function construirCasa(d, opts = {}) {
       g.setAttribute('position', pos);
       g.setAttribute('normal', nor);
       g.setIndex(indices[i]);
+      atributosLuz(THREE, g, fonteInterior, 4, true);
       const face = new THREE.Mesh(g, M[nome]);
       face.name = nome;
       grupo.add(face);
@@ -1427,14 +1458,14 @@ export function alternarTelhado(casas, on) {
 }
 
 /** H 26/11: acende/apaga as arandelas externas (lente emissiva + luz pontual). Devolve {total, ligadas}. */
-export function acenderArandelas(casas, on) {
+export function acenderArandelas(casas, on, intensidade = 1) {
   let total = 0, ligadas = 0;
   for (const c of casas) {
     c.traverse((o) => {
       if (o.name !== 'arandela') return;
       total++;
       const luz = o.getObjectByName('luz'), lente = o.getObjectByName('lente');
-      if (luz) luz.intensity = on ? 1.0 : 0;
+      if (luz) luz.intensity = on ? intensidade : 0;
       if (lente) lente.material = on ? ARAND_ON : ARAND_OFF;
       if (on) ligadas++;
     });

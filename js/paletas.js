@@ -32,34 +32,38 @@ export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, coresFachada, 
     }
     pedir();
   };
-  let id = 'aprovado', raf = 0, mudando = false;
+  let id = 'aprovado', transicao = null;
+  function atualizar() {
+    if (!transicao) return;
+    const { inicio, ms, de, para } = transicao;
+    const t = ms > 0 ? Math.min(1, (performance.now() - inicio) / ms) : 1;
+    const suave = t * t * (3 - 2 * t);
+    for (const k of SUPERFICIES) atual[k].copy(de[k]).lerp(para[k], suave);
+    if (t === 1) transicao = null;
+    pintar();
+  }
+
   const definir = (novo, ms = TROCA_MS) => {
     const p = PALETAS.find((q) => q.id === novo);
     if (!p) return null;
-    cancelAnimationFrame(raf);
+    atualizar();
     id = p.id;
     const de = {}, para = {};
     for (const k of SUPERFICIES) { de[k] = atual[k].clone(); para[k] = p.cores?.[k] ? new THREE.Color(p.cores[k]) : aprovado[k]; }
-    const t0 = performance.now();
-    mudando = true;
-    const passo = (agora) => {
-      const t = ms > 0 ? Math.min(1, Math.max(0, (agora - t0) / ms)) : 1, s = t * t * (3 - 2 * t);
-      for (const k of SUPERFICIES) atual[k].copy(de[k]).lerp(para[k], s);
-      pintar();
-      if (t < 1) raf = requestAnimationFrame(passo); else mudando = false;
-    };
-    if (ms > 0) raf = requestAnimationFrame(passo); else passo(t0);
+    transicao = { inicio: performance.now(), ms, de, para };
+    atualizar();
     return p;
   };
   definir('aprovado', 0);
   const hex = (c) => '#' + c.getHexString();
   const info = () => {
+    atualizar();
     const c = new THREE.Color(), faces = [];
     for (const geo of paredes) { const cor = geo.getAttribute('color'), i = geo.userData.externas[0]; faces.push(hex(c.setRGB(cor.getX(i), cor.getY(i), cor.getZ(i)))); }
     const p = PALETAS.find((q) => q.id === id);
-    return { id, nome: p.nome, proposta: !!p.proposta, mudando, cores: Object.fromEntries(SUPERFICIES.map((k) => [k, hex(atual[k])])),
+    return { id, nome: p.nome, proposta: !!p.proposta, mudando: !!transicao, cores: Object.fromEntries(SUPERFICIES.map((k) => [k, hex(atual[k])])),
       materiais: Object.fromEntries(SUPERFICIES.map((k) => [k, alvos[k].map((m) => hex(m.color))])), paredes_externas: faces };
   };
   const coresDaOpcao = (p) => p.cores ? Object.fromEntries(SUPERFICIES.map((k) => [k, p.cores[k] ?? hex(aprovado[k])])) : null;
-  return { definir, info, coresDaOpcao };
+  return { atualizar, definir, info, coresDaOpcao, get mudando() { return !!transicao; } };
 }

@@ -3,6 +3,8 @@ import { montarParadas, iniciarTour } from './tour.js';
 import { posicaoSol } from './sol.js';
 import { criarCaminhada } from './caminhar.js';
 import { criarNoite } from './noite.js';
+import { luzDia } from './luz-r04.js';
+import { carregarSAO, criarPos, vigiarQuadros } from './pos-r04.js';
 import { PALETAS, criarAcabamentos } from './paletas.js';
 
 const CASAS = [
@@ -74,7 +76,7 @@ async function iniciar3D() {
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
   const c3 = await import('./casa3d.js');
   const canvas = $('tela3d');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // R03: curva suave so nos claros (o que estourava em branco ganha gradacao); abaixo de 0,8 a cor sai identica
@@ -86,7 +88,8 @@ async function iniciar3D() {
   }
   app.tom = renderer.toneMapping === THREE.CustomToneMapping ? 'suave' : 'nenhum';
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xdde7f0);
   const hemi = new THREE.HemisphereLight(0xeaf2ff, 0xc9bfa9, 1.55); // R03: ceu levemente frio, rebatida do chao quente
@@ -97,6 +100,7 @@ async function iniciar3D() {
   Object.assign(sol.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 });
   sol.shadow.bias = -0.0003;
   sol.shadow.normalBias = 0.03;
+  sol.shadow.radius = 5.5;
   sol.target.position.set(...S(11.25, 0, 0));
   scene.add(sol, sol.target);
   const camera = new THREE.PerspectiveCamera(CAMPO, 1, 0.1, 200);
@@ -127,10 +131,12 @@ async function iniciar3D() {
   app.grupos.divisa = divisa;
   void xCorpo;
   let nSombra = 0;
+  const mats = c3.materiais();
   raiz.traverse((o) => {
     if (!o.isMesh) return;
-    o.receiveShadow = true;
-    o.castShadow = o.name !== 'vidro';
+    const vidro = o.material === mats.vidro;
+    o.receiveShadow = !vidro;
+    o.castShadow = !vidro;
     if (o.castShadow) nSombra++;
   });
 
@@ -138,12 +144,82 @@ async function iniciar3D() {
   const pedir = () => { precisa = true; };
   controls.addEventListener('change', pedir);
   v3 = { THREE, renderer, scene, camera, controls, casas3d, c3, pedir, raiz, divisa, enquadrarCaixa: (...a) => app.enquadrarCaixa(...a) };
-  const laco = () => {
+  const vigia = vigiarQuadros();
+  const qualidade = app.pos = { ativo: false, motivo: null, modo: null, media_ms: 0, quadros: 0 };
+  let pos = null, iniciandoPos = false, fimPos = null;
+  const consulta = new URLSearchParams(location.search);
+  let posPedido = consulta.get('pos') !== '0';
+  if (!posPedido) qualidade.motivo = 'manual';
+  let paletaMudando = () => false;
+  const ocupado = () => estado.tour ? 'tour' : estado.andar ? 'caminhada'
+    : estado.aba !== '3d' ? 'planta' : paletaMudando() ? 'paleta' : null;
+  const podePos = () => posPedido && !ocupado() && app.texturas?.estado !== 'carregando';
+  const agendarPos = () => {
+    if (!podePos() || pos || iniciandoPos) return;
+    iniciandoPos = true;
+    // A primeira compilação fica fora da abertura do tour e dos uploads B1b.
+    setTimeout(async () => {
+      try {
+        if (!podePos()) return;
+        if (!renderer.capabilities.isWebGL2 || !renderer.extensions.has('EXT_color_buffer_float')) {
+          fimPos = 'indisponivel';
+          posPedido = false;
+          pedir();
+          return;
+        }
+        const SAOPass = await carregarSAO();
+        if (!podePos()) return;
+        pos = criarPos(THREE, renderer, scene, camera, SAOPass);
+        qualidade.modo = pos.modo;
+        pedir();
+      } catch {
+        fimPos = 'indisponivel';
+        posPedido = false;
+        pedir();
+      } finally {
+        iniciandoPos = false;
+      }
+    }, 300);
+  };
+  app.definirPos = (on) => {
+    posPedido = !!on;
+    fimPos = on ? null : 'manual';
+    vigia.reiniciar();
+    pedir();
+  };
+  const laco = (t) => {
     requestAnimationFrame(laco);
-    if (!precisa) return;
+    acab.atualizar();
+    agendarPos();
+    if (!precisa) { vigia.reiniciar(); return; }
     precisa = false;
     seguirNoite();
-    renderer.render(scene, camera);
+    let ativo = !!pos && podePos();
+    if (ativo && vigia.amostrar(t)) {
+      qualidade.media_ms = Math.round(vigia.media * 10) / 10;
+      fimPos = 'tempo_de_quadro';
+      posPedido = ativo = false;
+      pos.dispose();
+      pos = null;
+    }
+    if (ativo) {
+      try {
+        pos.render();
+        qualidade.quadros++;
+        qualidade.media_ms = Math.round(vigia.media * 10) / 10;
+      } catch {
+        pos.dispose();
+        pos = null;
+        fimPos = 'indisponivel';
+        posPedido = ativo = false;
+      }
+    }
+    if (!ativo) {
+      vigia.reiniciar();
+      renderer.render(scene, camera);
+    }
+    qualidade.ativo = ativo;
+    qualidade.motivo = fimPos || (posPedido ? ocupado() : 'manual');
     atualizarRotulos();
     app.renderizou = true;
   };
@@ -244,7 +320,13 @@ async function iniciar3D() {
     });
     return saida;
   };
-  app.olhar = (pos, alvo) => { camera.position.set(...S(...pos)); controls.target.set(...S(...alvo)); controls.update(); pedir(); };
+  // Posicionamento programado: a orbita manual limita a inclinacao abaixo do alvo.
+  app.olhar = (pos, alvo) => {
+    camera.position.set(...S(...pos));
+    controls.target.set(...S(...alvo));
+    camera.lookAt(controls.target);
+    pedir();
+  };
   // gancho de teste: malhas visiveis atravessadas pelo raio de `de` ate `para` (coordenadas de sitio), da mais proxima para a mais distante
   app.raio = (de, para) => {
     raiz.updateMatrixWorld(true);
@@ -260,12 +342,14 @@ async function iniciar3D() {
   const casasLista = () => Object.values(casas3d);
   app.sol = { mes: 9, dia: 23, hora: 10, az: 0, el: 0 };
   app.definirSol = (mes, dia, hora) => {
+    renderer.shadowMap.needsUpdate = true;
     const p = posicaoSol(mes, dia, hora);
     Object.assign(app.sol, { mes, dia, hora, az: p.az, el: p.el });
     const r = Math.PI / 180, ce = Math.cos(p.el * r);
     const dir = [Math.cos(p.az * r) * ce, -Math.sin(p.az * r) * ce, Math.sin(p.el * r)];
     const alvo = sol.target.position;
     sol.position.set(alvo.x + dir[0] * 60, alvo.y + dir[2] * 60, alvo.z - dir[1] * 60);
+    luzDia.value = app.noite ? 0 : Math.max(0, Math.min(1, (p.el + 2) / 20));
     const f = Math.max(0, Math.min(1, p.el / 30)); // 0 = sol no horizonte, 1 = alto
     sol.intensity = p.el <= 0 ? 0 : 0.3 + 0.8 * f;
     hemi.intensity = 0.75 + 0.8 * f;
@@ -297,7 +381,7 @@ async function iniciar3D() {
     hemi.color.set(HEMI_NOITE[0]);
     hemi.groundColor.set(HEMI_NOITE[1]);
     hemi.intensity = 0.3;
-    c3.acenderArandelas(casasLista(), true);
+    c3.acenderArandelas(casasLista(), true, 4.2);
   }
   app.noite = false;
   app.definirNoite = (on) => {
@@ -344,6 +428,7 @@ async function iniciar3D() {
   $('solHora').addEventListener('input', lerSol);
   // REV01: a planta e a vista 3D abrem com o acabamento aprovado
   const acab = criarAcabamentos({ THREE, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(), coresFachada: acabamentos.cores_fachada, pedir });
+  paletaMudando = () => acab.mudando;
   const selAcab = $('selAcab');
   for (const p of PALETAS) selAcab.add(new Option(`${p.nome} (${p.proposta ? 'proposta' : 'aprovada'})`, p.id));
   let tNome = 0;
@@ -362,7 +447,7 @@ async function iniciar3D() {
   selAcab.addEventListener('change', () => app.definirAcabamento(selAcab.value));
   if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
-  laco();
+  requestAnimationFrame(laco);
   // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
   app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
   if (new URLSearchParams(location.search).get('tex') !== '0') {
@@ -405,7 +490,7 @@ async function iniciar3D() {
   app.tem3d = true;
   aplicarVisibilidade();
   enquadrar();
-  c3.alternarTelhado([...Object.values(casas3d), divisa], estado.telhado);
+  mostrarTelhado3D(estado.telhado);
 }
 
 function ajustarTamanho() {
@@ -430,6 +515,7 @@ function ajustarCampo() {
 }
 
 function aplicarVisibilidade() {
+  v3.renderer.shadowMap.needsUpdate = true;
   const sel = new Set(selecionadas().map((c) => c.lote));
   for (const c of dados) v3.casas3d[c.lote].visible = sel.has(c.lote);
   v3.pedir();
@@ -449,12 +535,20 @@ function enquadrar() {
   app.rotular([]);
 }
 
+function mostrarTelhado3D(on) {
+  if (!v3) return;
+  const { renderer, c3, casas3d, divisa, pedir } = v3;
+  c3.alternarTelhado([...Object.values(casas3d), divisa], on);
+  renderer.shadowMap.needsUpdate = true;
+  pedir();
+}
+
 function definirTelhado(on) {
   estado.telhado = on;
   const b = $('btnTelhado');
   b.setAttribute('aria-pressed', String(on));
   b.textContent = on ? 'Telhado: ligado' : 'Telhado: desligado';
-  if (v3) { v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], on); v3.pedir(); }
+  mostrarTelhado3D(on);
 }
 
 // T9 (G4): vista elevada ao longo da divisa, da rua para o fundo, com o paredao da divisa (V27/11: sem calha central) e a calha frontal identificados
@@ -574,7 +668,7 @@ function pararCaminhar() {
   $('joy').hidden = true;
   if (!v3) return;
   v3.controls.enabled = true;
-  v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], estado.telhado);
+  mostrarTelhado3D(estado.telhado);
   ajustarCampo();
   enquadrar();
 }
@@ -605,7 +699,7 @@ function comecarCaminhar() {
     },
   });
   controls.enabled = false;
-  v3.c3.alternarTelhado([...Object.values(v3.casas3d), v3.divisa], true);
+  mostrarTelhado3D(true);
   $('andarCasa').textContent = `${c.rotulo} · Lote ${c.lote}`;
   $('andarDica').textContent = temToque() ? 'Arraste para olhar · controle redondo para andar' : 'Setas ou W A S D para andar · arraste para olhar';
   $('andarBox').hidden = false;

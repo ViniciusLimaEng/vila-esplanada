@@ -53,7 +53,10 @@ function acabamentoMapa(THREE, mat, e, ganho) {
   const faixa = junta ? junta.faixa_fonte.toFixed(4) : '';
   const espessura = junta ? junta.espessura.toFixed(4) : '';
   const tom = junta ? junta.tom.toFixed(3) : '';
+  const compilar = mat.onBeforeCompile;
+  const chave = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh) => {
+    compilar.call(mat, sh);
     if (junta) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `
 #include <common>
 vec2 uvRejunte(vec2 uv) {
@@ -102,7 +105,7 @@ float pesoRejunte(vec2 uv) {
     if (telha) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.93, 1.0, roughnessFactor);');
   };
-  mat.customProgramCacheKey = () => JSON.stringify(['r04', ganho, contraste, junta, telha]);
+  mat.customProgramCacheKey = () => JSON.stringify(['r04', chave, ganho, contraste, junta, telha]);
 }
 
 function prioridade(THREE, camera, lote) {
@@ -228,8 +231,16 @@ export async function carregarTexturas({ THREE, renderer, scene, camera, raiz, m
   }
 
   // Mantem o reflexo leve da R03. Ele carrega independentemente dos mapas e e opcional.
+  const forcaReflexo = new Map([
+    [mats.vidro, 1.9], [mats.granito, 1.5], [mats.caixa, 0.55], [mats.ceramica_parede, 0.75],
+    [matsMoveis.granito, 4.4], [matsMoveis.louca, 1.3], [matsMoveis.louca_fundo, 1.3],
+    [matsMoveis.inox, 2.7], [matsMoveis.cromado, 4],
+  ]);
   const comReflexo = new Set();
-  const reflexo = (k) => { for (const m of comReflexo) m.envMapIntensity = k; pedir(); };
+  const reflexo = (k) => {
+    for (const m of comReflexo) m.envMapIntensity = k * (forcaReflexo.get(m) ?? 1);
+    pedir();
+  };
   if (Object.keys(mapas).length && man.ambiente) {
     try {
       const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
@@ -242,10 +253,11 @@ export async function carregarTexturas({ THREE, renderer, scene, camera, raiz, m
       ceu.dispose();
       pm.dispose();
       scene.traverse((o) => {
-        if (o.isMesh && o.material.isMeshStandardMaterial && o.material.roughness <= RUGOSIDADE_REFLEXO) {
+        if (o.isMesh && o.material.isMeshStandardMaterial && (o.material.roughness <= RUGOSIDADE_REFLEXO || forcaReflexo.has(o.material))) {
           comReflexo.add(o.material);
         }
       });
+      comReflexo.add(mats.vidro);
       for (const m of comReflexo) { m.envMap = ambiente; m.needsUpdate = true; }
       reflexo(intensidadeReflexo());
     } catch {

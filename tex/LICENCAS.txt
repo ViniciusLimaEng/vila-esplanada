@@ -48,3 +48,5 @@ calcada_cor.jpg    concrete_pavement                           placas de concret
 madeira_cor.jpg    oak_veneer_01                               veios da madeira das portas
 ceu_1k.hdr         kloofendal_48d_partly_cloudy_puresky        reflexo do ceu nos materiais
 texturas.json      (deste projeto)                             escala e ganho de cada mapa
+
+ceu_r04_2k.hdr     kloofendal_43d_clear_puresky                Poly Haven, CC0 1.0 (reflexos R04-B2)
