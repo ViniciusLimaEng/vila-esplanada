@@ -696,7 +696,15 @@ export function construirCasa(d, opts = {}) {
     }
   }
   const yl = sinal * (6 - MURO_ESP / 2);
-  muroDoLote([0, yl], [xf, yl], MURO_ESP, MURO_H, [0, -sinal]);
+  const muroEncosto = d.cobertura.muro_encosto;
+  if (muroEncosto) {
+    const { x0, x1, z_topo: topo } = muroEncosto;
+    muroDoLote([0, yl], [x0, yl], MURO_ESP, MURO_H, [0, -sinal]);
+    paredeComEmpena([x0, yl], [x1, yl], MURO_ESP, topo, 'muro', true, false);
+    muroDoLote([x1, yl], [xf, yl], MURO_ESP, MURO_H, [0, -sinal]);
+  } else {
+    muroDoLote([0, yl], [xf, yl], MURO_ESP, MURO_H, [0, -sinal]);
+  }
   const yFundo = Math.max(...d.paredes.filter((p) => p.a[0] < 0.2 && p.b[0] < 0.2).flatMap((p) => [Math.abs(p.a[1]), Math.abs(p.b[1])]));
   muroDoLote([MURO_ESP / 2, sinal * yFundo], [MURO_ESP / 2, sinal * 6], MURO_ESP, MURO_H, [1, 0]);
 
@@ -1181,10 +1189,11 @@ export function construirCasa(d, opts = {}) {
     faixa(ac('calha_encosto'), [ce.x0, yi], [ce.x1, yi], CALHA_SERVICO_LARG, ce.z - 0.08, ce.z + 0.02);
     const agE = cob.aguas.find((w) => w.nome === ce.agua), plE = planoDe(agE.poligono_3d);
     const zT = (y) => plE.a * ce.x0 + plE.b * y + plE.c + 0.006;
-    const yf = ce.y - sinal * 0.004, ya = ce.y - sinal * CONTRA_AVENTAL, zi = Math.min(ce.z + CONTRA_ALTURA + 0.03, MURO_H - 0.01);
+    const yf = ce.y - sinal * 0.004, ya = ce.y - sinal * CONTRA_AVENTAL;
+    const topo = muroEncosto?.z_topo ?? MURO_H;
+    const zi = Math.min(ce.z + CONTRA_ALTURA + 0.03, topo - 0.01);
     const aCE = new Acum();
-    // Ajuste da REV01: com o apoio em 3,20 a telha chega na cota do topo do muro (2,50): nao ha muro acima da telha para a
-    // chapa subir; fica a calha e o avental (a chapa so e desenhada quando sobra muro acima da telha)
+    // O avental segue o plano da telha e a chapa sobe na face interna do muro.
     if (zi > zT(yf) + 0.02) quadS(aCE, [ce.x1, yf, zi], [ce.x0, yf, zi], [ce.x0, yf, zT(yf)], [ce.x1, yf, zT(yf)]);
     quadS(aCE, [ce.x1, yf, zT(yf)], [ce.x0, yf, zT(yf)], [ce.x0, ya, zT(ya)], [ce.x1, ya, zT(ya)]);
     const mE = aCE.mesh(M.rufo);
