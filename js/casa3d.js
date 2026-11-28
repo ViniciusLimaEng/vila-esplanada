@@ -24,7 +24,6 @@ const CONTRA_AVENTAL = 0.10;    // G 26/11 contrarrufo avanca sobre a telha
 const LIM_EMPENA = 0.05;        // G 26/11 acima disso o topo da parede segue a telha
 const LIM_RUFO = 0.04;          // G 26/11 parede acima da telha do lado: leva contrarrufo
 const CALHA_SERVICO_LARG = 0.20; // calha de encosto U 0,20 (mesma medida indicativa do DETALHE 3 da prancha)
-const FORRO_SOB_TELHA = 0.13;   // V 27/11: forro sob a estrutura onde a telha desce abaixo do forro (telha + estrutura)
 const TELHA_ESP = 0.02;         // V 26/11-prints: espessura da telha vista por baixo
 // H 26/11: niveis, detalhes e entorno (metros)
 const Z_BASE = -0.03;           // H 26/11 terreno e base das paredes/muros (abaixo do piso mais baixo)
@@ -256,7 +255,7 @@ export function materiais() {
   const L = (cor, extra = {}) => new THREE.MeshLambertMaterial({ color: cor, side: THREE.DoubleSide, ...extra });
   // R03: superficies que recebem textura (texturas.js) sao PBR; a cor chapada daqui e a reserva e a cor final
   const P = (cor, rug, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: rug, metalness: 0, side: THREE.DoubleSide, ...extra });
-  const fachada = P(0xa9a9a5, 0.95);  // textura acrilica cinza medio (acabamentos.elementos.fachada)
+  const fachada = P(0xa9a9a5, 0.95);  // cor de reserva antes de carregar acabamentos.json
   const faixa = P(0x62666b, 0.95);   // faixa/detalhe em cinza mais escuro: barrado do muro da frente
   _mats = {
     parede: P(0xffffff, 0.9, { vertexColors: true }), empena: fachada, muro: fachada, mureta: fachada, fachada_faixa: faixa, // um unico material de fachada (muros no mesmo tom)
@@ -1067,12 +1066,9 @@ export function construirCasa(d, opts = {}) {
   detalhes();
 
   // ---- forro de gesso (so no corpo fechado)
-  // V27/11 (TELHADO REV01): onde a agua principal desce abaixo do forro (Cozinha/Sala do 03A junto ao muro lateral) o forro
-  // acompanha a telha por baixo da estrutura (provisorio, a decidir); no resto fica plano em forro_z
   {
-    const agC = d.cobertura.aguas.find((w) => w.caimento === 'corredor'), plC = agC ? planoDe(agC.poligono_3d) : null;
-    const zSob = (p) => plC.a * p[0] + plC.b * p[1] + plC.c - FORRO_SOB_TELHA;
-    const fz = d.cobertura.forro_z;
+    const { forro_inclinado: faixa, forro_z: fz } = d.cobertura;
+    const distancia = (p) => Math.abs(p[1]) - Math.abs(faixa.y_inicio);
     const recorte = (pts, f) => { // parte do poligono em que f >= 0 (f linear)
       const out = [];
       for (let i = 0; i < pts.length; i++) {
@@ -1083,10 +1079,10 @@ export function construirCasa(d, opts = {}) {
       return out;
     };
     for (const a of d.ambientes) if (a.coberto && !ABERTOS.has(a.nome)) {
-      if (!plC || a.poligono.every((p) => zSob(p) >= fz)) { poligonoPlano(ac('forro'), a.poligono, () => fz); continue; }
-      const alto = recorte(a.poligono, (p) => zSob(p) - fz), baixo = recorte(a.poligono, (p) => fz - zSob(p));
+      if (a.nome !== faixa?.ambiente) { poligonoPlano(ac('forro'), a.poligono, () => fz); continue; }
+      const alto = recorte(a.poligono, (p) => -distancia(p)), baixo = recorte(a.poligono, distancia);
       if (alto.length >= 3) poligonoPlano(ac('forro'), alto, () => fz);
-      if (baixo.length >= 3) poligonoPlano(ac('forro'), baixo, (p) => Math.min(fz, zSob(p)));
+      if (baixo.length >= 3) poligonoPlano(ac('forro'), baixo, (p) => fz - faixa.inclinacao * distancia(p));
     }
   }
 
@@ -1346,7 +1342,7 @@ export function construirCasa(d, opts = {}) {
   sub.metalon.visible = true;
   return raiz;
 
-  /** 26/11: cor por face das paredes: externas na textura cinza da fachada; internas branco gelo; ceramica branca
+  /** 26/11: cor por face das paredes: externas na cor da fachada; internas branco gelo; ceramica branca
    * na faixa de 0,60 m acima da bancada e do tanque, no box do W.C. ate o forro e no resto do W.C. ate 1,50 m. */
   function pintarParedes(geo) {
     const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');

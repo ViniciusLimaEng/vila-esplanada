@@ -1,23 +1,24 @@
-// R03: opcoes de acabamento. "Aprovado" e o que esta no acabamentos.json (cores lidas dos proprios materiais, nada
-// repetido aqui); as outras sao PROPOSTAS de cor e so trocam a cor de piso (com o rodape do mesmo material), parede
-// externa (com o detalhe tom sobre tom), tampo da bancada e portoes. Forma e posicao de tudo ficam como estao.
+// REV01: a fachada aprovada vem de acabamentos.json. Alternativas podem trocar as cores na vista 3D.
 export const SUPERFICIES = ['piso', 'rodape', 'externo', 'externo_detalhe', 'bancada', 'portao', 'portao_nervura'];
 export const PALETAS = [
-  { id: 'aprovado', nome: 'Aprovado' },
-  { id: 'areia', nome: 'Areia e grafite', proposta: true,
-    cores: { piso: '#cfc6b8', rodape: '#c7beb0', externo: '#d8cfbe', externo_detalhe: '#8a7f70', bancada: '#2a2b2e', portao: '#2f3235', portao_nervura: '#474b4f' } },
+  { id: 'aprovado', nome: 'Areia e grafite' },
+  { id: 'cinza', nome: 'Cinza tom sobre tom', proposta: true,
+    cores: { externo: '#a9a9a5', externo_detalhe: '#62666b', portao: '#3d4650', portao_nervura: '#59636b' } },
   { id: 'branco', nome: 'Branco e cimento', proposta: true,
     cores: { piso: '#c4c5c1', rodape: '#bcbdb9', externo: '#ebe9e3', externo_detalhe: '#8b8e92', bancada: '#d3cfc6', portao: '#2b2d30', portao_nervura: '#44474b' } },
 ];
 export const TROCA_MS = 450;
 
-export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, pedir }) {
+export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, coresFachada, pedir }) {
   const alvos = {
     piso: [mats.piso_porcelanato, mats.piso_ceramica], rodape: [mats.rodape], externo: [mats.muro], externo_detalhe: [mats.fachada_faixa],
     bancada: [matsMoveis.granito], portao: [mats.portao], portao_nervura: [mats.portao_nervura],
   };
   const atual = {}, aprovado = {};
-  for (const k of SUPERFICIES) { atual[k] = alvos[k][0].color.clone(); aprovado[k] = atual[k].clone(); }
+  for (const k of SUPERFICIES) {
+    atual[k] = alvos[k][0].color.clone();
+    aprovado[k] = coresFachada[k] ? new THREE.Color(coresFachada[k]) : atual[k].clone();
+  }
   // as paredes da casa tem a cor por vertice: as faces externas (marcadas em casa3d.js) acompanham a cor externa
   const paredes = [];
   raiz.traverse((o) => { if (o.isMesh && o.geometry.userData.externas && !paredes.includes(o.geometry)) paredes.push(o.geometry); });
@@ -38,7 +39,7 @@ export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, pedir }) {
     cancelAnimationFrame(raf);
     id = p.id;
     const de = {}, para = {};
-    for (const k of SUPERFICIES) { de[k] = atual[k].clone(); para[k] = p.cores ? new THREE.Color(p.cores[k]) : aprovado[k]; }
+    for (const k of SUPERFICIES) { de[k] = atual[k].clone(); para[k] = p.cores?.[k] ? new THREE.Color(p.cores[k]) : aprovado[k]; }
     const t0 = performance.now();
     mudando = true;
     const passo = (agora) => {
@@ -50,6 +51,7 @@ export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, pedir }) {
     if (ms > 0) raf = requestAnimationFrame(passo); else passo(t0);
     return p;
   };
+  definir('aprovado', 0);
   const hex = (c) => '#' + c.getHexString();
   const info = () => {
     const c = new THREE.Color(), faces = [];
@@ -58,5 +60,6 @@ export function criarAcabamentos({ THREE, raiz, mats, matsMoveis, pedir }) {
     return { id, nome: p.nome, proposta: !!p.proposta, mudando, cores: Object.fromEntries(SUPERFICIES.map((k) => [k, hex(atual[k])])),
       materiais: Object.fromEntries(SUPERFICIES.map((k) => [k, alvos[k].map((m) => hex(m.color))])), paredes_externas: faces };
   };
-  return { definir, info };
+  const coresDaOpcao = (p) => p.cores ? Object.fromEntries(SUPERFICIES.map((k) => [k, p.cores[k] ?? hex(aprovado[k])])) : null;
+  return { definir, info, coresDaOpcao };
 }

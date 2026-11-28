@@ -342,10 +342,10 @@ async function iniciar3D() {
   };
   $('solData').addEventListener('input', lerSol);
   $('solHora').addEventListener('input', lerSol);
-  // R03: opcoes de acabamento (paletas.js). "Aprovado" e sempre o padrao; a planta e os textos continuam no aprovado
-  const acab = criarAcabamentos({ THREE, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(), pedir });
+  // REV01: a planta e a vista 3D abrem com o acabamento aprovado
+  const acab = criarAcabamentos({ THREE, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(), coresFachada: acabamentos.cores_fachada, pedir });
   const selAcab = $('selAcab');
-  for (const p of PALETAS) selAcab.add(new Option(p.proposta ? `${p.nome} (proposta)` : p.nome, p.id));
+  for (const p of PALETAS) selAcab.add(new Option(`${p.nome} (${p.proposta ? 'proposta' : 'aprovada'})`, p.id));
   let tNome = 0;
   app.definirAcabamento = (id, ms) => {
     const p = acab.definir(id, ms);
@@ -358,7 +358,7 @@ async function iniciar3D() {
     tNome = setTimeout(() => { el.hidden = true; }, 2000); // o nome da opcao fica 2 s na tela
     return p.id;
   };
-  app.acabamentoInfo = () => ({ ...acab.info(), opcoes: PALETAS.map((p) => ({ id: p.id, nome: p.nome, proposta: !!p.proposta, cores: p.cores || null })) });
+  app.acabamentoInfo = () => ({ ...acab.info(), opcoes: PALETAS.map((p) => ({ id: p.id, nome: p.nome, proposta: !!p.proposta, cores: acab.coresDaOpcao(p) })) });
   selAcab.addEventListener('change', () => app.definirAcabamento(selAcab.value));
   if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
