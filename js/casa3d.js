@@ -231,7 +231,7 @@ export function materiais() {
     madeira: P(0x9a6034, 0.6), metal: L(0x3d4650), moldura: L(0x59636b),
     portao: P(0x3d4650, 0.75), portao_nervura: P(0x59636b, 0.75), medidores: P(0x3d4650, 0.76), // R03: portoes com material proprio (mesmas cores), para as opcoes de acabamento
     vidro: F(0xc5d6db, 0.09, { side: THREE.FrontSide, transparent: true, opacity: 0.032, depthWrite: false, ior: 1.48 }),
-    forro: P(0xfbfbf8, 0.96), calha: P(0x6b7178, 0.78), calha_servico: P(0x6b7178, 0.78), calha_encosto: P(0x6b7178, 0.78), rufo: P(0xb4babe, 0.76), granito: F(0x1f3a2e, 0.42, { clearcoat: 0.28, clearcoatRoughness: 0.23 }), metalon: L(0x4c5159),
+    forro: P(0xfbfbf8, 0.96), calha: P(0x6b7178, 0.78), calha_servico: P(0x6b7178, 0.78), calha_encosto: P(0x6b7178, 0.78), rufo: P(0xb4babe, 0.76), granito: F(0x1f3a2e, 0.25, { clearcoat: 0.95, clearcoatRoughness: 0.12 }), metalon: L(0x4c5159),
     telha: P(COR_TELHA, 0.96), telha_sub: L(0x8a4a2c),
     caixa: F(0x2f78b8, 0.58, { clearcoat: 0.12, clearcoatRoughness: 0.5 }), apoio: P(0x9c9c96, 0.9), moveis: L(0xb8a58a),
     piso_porcelanato: P(COR_PISO.porcelanato, 0.5), piso_ceramica: P(COR_PISO.ceramica, 0.8), // 26/11: piso bege areia em tudo (garagem inclusive)
@@ -249,15 +249,16 @@ export function materiais() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float luzDia;')
       .replace('#include <opaque_fragment>', `
       vec3 vista = normalize(vViewPosition);
-      float fresnel = pow(1.0 - clamp(dot(normal, vista), 0.0, 1.0), 4.0);
+      float fresnel = pow(1.0 - clamp(dot(normal, vista), 0.0, 1.0), 2.0);
       vec3 direcao = inverseTransformDirection(reflect(-vista, normal), viewMatrix);
       vec3 ceu = mix(vec3(0.59, 0.68, 0.74), vec3(0.24, 0.42, 0.60), smoothstep(-0.1, 0.8, direcao.y));
       #ifdef USE_ENVMAP
-        vec3 hdr = getIBLRadiance(vista, normal, 0.12);
-        ceu = mix(ceu, hdr / (vec3(0.32) + hdr), 0.45);
+        vec3 hdr = getIBLRadiance(vista, normal, 0.08);
+        ceu = mix(ceu, hdr / (vec3(0.27) + hdr), 0.70);
       #endif
-      outgoingLight = diffuseColor.rgb * ceu * mix(0.12, 1.0, luzDia);
-      diffuseColor.a += fresnel * mix(0.05, 0.38, luzDia);
+      outgoingLight = ceu * mix(0.10, 1.25, luzDia)
+        + vec3(0.14, 0.21, 0.29) * fresnel * luzDia;
+      diffuseColor.a += fresnel * mix(0.035, 0.86, luzDia);
       #include <opaque_fragment>`);
   };
   reflexoGranito(_mats.granito);
@@ -1108,11 +1109,14 @@ export function construirCasa(d, opts = {}) {
       return out;
     };
     for (const a of d.ambientes) if (a.coberto && !ABERTOS.has(a.nome)) {
-      if (a.nome !== faixa?.ambiente) { poligonoPlano(ac('forro'), a.poligono, () => fz); continue; }
+      const contorno = a.poligono;
+      if (a.nome !== faixa?.ambiente) { poligonoPlano(ac('forro'), contorno, () => fz); continue; }
+      const inclinacao = (fz - faixa.z_muro) / distancia([0, faixa.y_muro]);
       // A aba da calha fica oculta onde atravessa a face acabada do forro inclinado.
       const xs = a.poligono.map(p => p[0]), ys = a.poligono.map(p => p[1]);
-      const sala = new THREE.Vector4(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
-      const plano = new THREE.Vector3(fz, Math.abs(faixa.y_inicio), faixa.inclinacao);
+      // O recorte entra 2 mm nas paredes nas pontas da calha.
+      const sala = new THREE.Vector4(Math.min(...xs) - 0.002, Math.min(...ys), Math.max(...xs) + 0.002, Math.max(...ys));
+      const plano = new THREE.Vector3(fz, Math.abs(faixa.y_inicio), inclinacao);
       M.calha_encosto.onBeforeCompile = sh => {
         sh.uniforms.limitesForro = { value: sala };
         sh.uniforms.planoForro = { value: plano };
@@ -1124,12 +1128,13 @@ export function construirCasa(d, opts = {}) {
           #include <clipping_planes_fragment>
           vec2 p = vCalha.xy;
           float teto = planoForro.x - planoForro.z * max(0.0, abs(p.y) - planoForro.y);
-          if (all(greaterThan(p, limitesForro.xy)) && all(lessThan(p, limitesForro.zw)) && vCalha.z < teto) discard;
+          // Recua o recorte da calha 2 mm acima do gesso para evitar sobreposicao no encontro.
+          if (all(greaterThan(p, limitesForro.xy)) && all(lessThan(p, limitesForro.zw)) && vCalha.z < teto + 0.002) discard;
           `);
       };
-      const alto = recorte(a.poligono, (p) => -distancia(p)), baixo = recorte(a.poligono, distancia);
+      const alto = recorte(contorno, (p) => -distancia(p)), baixo = recorte(contorno, distancia);
       if (alto.length >= 3) poligonoPlano(ac('forro'), alto, () => fz);
-      if (baixo.length >= 3) poligonoPlano(ac('forro'), baixo, (p) => fz - faixa.inclinacao * distancia(p));
+      if (baixo.length >= 3) poligonoPlano(ac('forro'), baixo, (p) => fz - inclinacao * distancia(p));
     }
   }
 
@@ -1299,10 +1304,13 @@ export function construirCasa(d, opts = {}) {
     // base 1 mm abaixo do topo do muro e topo sob a telha (espessura + 2 mm): sem faces coplanares com o muro nem com a telha.
     // V26/11: o topo de cada face segue o plano da agua do JSON (`agua`): com caimento, nao fura a telha nem deixa fresta.
     const agF = cob.aguas.find((w) => w.nome === fm.agua), plF = agF ? planoDe(agF.poligono_3d) : null;
+    // A aba sobre a sala sobe 4 mm na borda interna e ainda entra 1 mm na parede junto ao eixo.
+    const baseNaDivisa = horiz && fm.lado === 'divisa_casa' && P.slice(0, 2).every(p => p[2] === cob.forro_z);
     const V = (i, s) => {
       const x = P[i][0] + s * nx * e, y = P[i][1] + s * ny * e;
+      const ajusteBase = baseNaDivisa && s * P[i][1] > 0 ? 0.004 : -0.001;
       // V27/11: o paredao da divisa passa da telha: o topo e a cota do JSON (telha mais alta + folga), sem descontar a telha
-      const z = i < 2 ? P[i][2] - 0.001 : fm.paredao ? P[i][2] : (plF ? plF.a * x + plF.b * y + plF.c : P[i][2]) - TELHA_ESP - 0.002;
+      const z = i < 2 ? P[i][2] + ajusteBase : fm.paredao ? P[i][2] : (plF ? plF.a * x + plF.b * y + plF.c : P[i][2]) - TELHA_ESP - 0.002;
       return [x, y, z];
     };
     const aF = new Acum();

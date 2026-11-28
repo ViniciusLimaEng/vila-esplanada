@@ -76,15 +76,33 @@ body.limpo .legenda { display: none !important; }
 #vista3d:not([hidden]) { display: flex; flex-direction: column; }
 .cabecalho-3d { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 8px; background: #fff; }
 #ferramentas3d { position: static; flex-wrap: wrap; }
+.comandos-3d { display: contents; }
 .estado-vista { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1 1 245px; min-height: 36px; }
 .quadro-3d { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-body.limpo .cabecalho-3d { display: none; }
+body.limpo .cabecalho-pagina, body.limpo .cabecalho-3d { display: none; }
+body[data-aba="planta"] .cabecalho-3d, body[data-sem3d] .cabecalho-3d { display: none; }
 @media (max-width: 480px) {
-  .estado-vista { min-height: 32px; }
-  .titulo-vista { font-size: 13px; }
+  .cabecalho-pagina {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    grid-template-rows: 19px minmax(25px, auto) auto;
+    gap: 0 6px; padding: 2px 6px; background: #fff; border-bottom: 1px solid var(--borda);
+  }
+  .topo, .cabecalho-3d { display: contents; }
+  .topo h1 { grid-area: 1 / 1; font-size: 15px; white-space: nowrap; }
+  .topo .seg { grid-area: 1 / 2 / 3; min-width: 0; gap: 4px; align-self: center; }
+  .topo .seg button { min-height: 44px; padding: 0 3px; font-size: 12px; }
+  .topo .seg small { font-size: 10px; }
+  .estado-vista { grid-area: 2 / 1; display: grid; gap: 0; min-width: 0; min-height: 0; align-content: center; }
+  .titulo-vista, .nome-opcao { font-size: 10px; line-height: 1.1; text-align: left; overflow-wrap: anywhere; }
+  .nome-opcao { font-size: 9px; }
+  #ferramentas3d { grid-area: 3 / 1 / 4 / -1; flex-wrap: nowrap; gap: 4px; margin-top: 3px; }
+  .comandos-3d { display: flex; flex: 0 0 auto; gap: 4px; }
+  #ferramentas3d button { min-height: 44px; min-width: 44px; padding: 0 4px; font-size: 11px; }
+  #ferramentas3d #btnTelhado { width: 52px; line-height: 1.1; }
+  #selAcab { flex: 1; min-width: 44px; min-height: 44px; padding: 0 4px; font-size: 11px; text-overflow: ellipsis; }
 }
 
-body[data-andando] .ferramentas, body[data-andando] .sol { display: none; }
+body[data-andando] .ferramentas, body[data-andando] #ferramentas3d, body[data-andando] .sol { display: none; }
 .joy { position: absolute; left: 16px; bottom: 150px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.45); border: 2px solid rgba(29,43,54,.45); touch-action: none; }
 .joy[hidden] { display: none; }
 .joy i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(31,111,139,.85); pointer-events: none; }

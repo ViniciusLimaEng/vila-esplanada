@@ -237,7 +237,7 @@ export async function carregarTexturas({ THREE, renderer, scene, camera, raiz, m
 
   // Mantem o reflexo leve da R03. Ele carrega independentemente dos mapas e e opcional.
   const forcaReflexo = new Map([
-    [mats.vidro, 1.9], [mats.granito, 1.5], [mats.caixa, 0.55], [mats.ceramica_parede, 0.75],
+    [mats.vidro, 5.0], [mats.granito, 1.5], [mats.caixa, 0.55], [mats.ceramica_parede, 0.75],
     [matsMoveis.granito, 4.4], [matsMoveis.louca, 1.3], [matsMoveis.louca_fundo, 1.3],
     [matsMoveis.inox, 2.7], [matsMoveis.cromado, 4],
   ]);

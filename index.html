@@ -14,12 +14,29 @@
 </script>
 </head>
 <body>
-<header class="topo">
+<header class="cabecalho-pagina">
+ <div class="topo">
   <h1>Vila Esplanada</h1>
   <div class="seg" id="selCasa" role="group" aria-label="Casa">
     <button type="button" data-casa="1">Casa 1<small>Lote 03</small></button>
     <button type="button" data-casa="2">Casa 2<small>Lote 03A</small></button>
     <button type="button" data-casa="ambas" class="ativo" aria-pressed="true">Ambas</button>
+  </div>
+ </div>
+  <div class="cabecalho-3d">
+    <div class="ferramentas" id="ferramentas3d">
+      <div class="comandos-3d">
+        <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
+        <button type="button" id="btnTour">Tour</button>
+        <button type="button" id="btnCalhas">Calhas</button>
+        <button type="button" id="btnCaminhar">Caminhar</button>
+      </div>
+      <select id="selAcab" aria-label="Opção de acabamento"></select>
+    </div>
+    <div class="estado-vista">
+      <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
+      <div id="nomeOpcao" class="nome-opcao" role="status" hidden></div>
+    </div>
   </div>
 </header>
 
@@ -29,19 +46,6 @@
       <p>Veja a planta na aba Planta.</p>
     </div>
   <section id="vista3d" class="vista">
-    <div class="cabecalho-3d">
-      <div class="ferramentas" id="ferramentas3d">
-        <button type="button" id="btnTelhado" aria-pressed="true">Telhado: ligado</button>
-        <button type="button" id="btnTour">Tour</button>
-        <button type="button" id="btnCalhas">Calhas</button>
-        <button type="button" id="btnCaminhar">Caminhar</button>
-        <select id="selAcab" aria-label="Opção de acabamento"></select>
-      </div>
-      <div class="estado-vista">
-        <div id="tituloVista" class="titulo-vista" aria-live="polite">Vista geral</div>
-        <div id="nomeOpcao" class="nome-opcao" role="status" hidden></div>
-      </div>
-    </div>
     <div id="quadro3d" class="quadro-3d">
       <canvas id="tela3d"></canvas>
       <div id="rotulos3d" class="rotulos3d" aria-hidden="true"></div>

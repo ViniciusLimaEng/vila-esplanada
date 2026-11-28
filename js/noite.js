@@ -3,8 +3,8 @@
 import { centroide } from './planta.js';
 
 export const LUZES_MAX = 6;        // pontos de luz acesos ao mesmo tempo
-export const COR_LUZ = 0xffe7d1;   // branco quente
-const LUZ_FORCA = 3, LUZ_ALCANCE = 8, PLAFON_R = 0.14, PLAFON_H = 0.04;
+export const COR_LUZ = 0xffc995;   // branco quente
+const LUZ_FORCA = 4.2, LUZ_ALCANCE = 4.8, PLAFON_R = 0.14, PLAFON_H = 0.04;
 
 export function criarNoite({ THREE, raiz, casas, casas3d, roofZ }) {
   const apagado = new THREE.MeshBasicMaterial({ color: 0xf7f7f7, toneMapped: false });

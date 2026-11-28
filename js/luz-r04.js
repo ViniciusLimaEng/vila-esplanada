@@ -95,18 +95,18 @@ float ceu = ${forro ? '0.55' : '0.47'} * ceuTotal / (0.75 + ceuTotal);
 float ponto = ${forro ? '0.18' : '0.32'} / (1.0 + 0.6 * dot(plafon, plafon));
 bool interno = vTetoComodo.x > 0.0 ${forro ? '&& cameraPosition.y < vPosComodo.z' : ''};
 if (interno) {
-  float luzComodo = ${forro ? '2.54 + 0.22 * ceu + ponto' : 'min(neutra, 1.55) + 0.84 + ceu + ponto'};
-  float luzPlafon = ${forro ? '0.58 + 0.68 / (1.0 + 2.4 * dot(plafon.xy, plafon.xy))'
-    : '0.54 + 0.66 / (1.0 + 0.65 * dot(plafon, plafon))'};
+  float luzComodo = ${forro ? '2.56 + 0.22 * ceu + ponto' : 'min(neutra, 1.55) + 0.84 + ceu + ponto'};
+  float luzPlafon = ${forro ? '0.23 + 2.30 / (1.0 + 3.6 * dot(plafon.xy, plafon.xy))'
+    : '0.19 + 1.90 / (1.0 + 0.95 * dot(plafon, plafon))'};
   irradiance = mix(irradiance, vec3(luzComodo), luzDia);
-  irradiance = mix(irradiance, vec3(1.0, 0.87, 0.73) * luzPlafon, luzNoite);
+  irradiance = mix(irradiance, vec3(1.0, 0.66, 0.39) * luzPlafon, luzNoite);
 }
 #include <lights_fragment_end>
 if (interno) {
   vec2 d = min(vPosComodo.xy - vLimitesComodo.xy, vLimitesComodo.zw - vPosComodo.xy);
   float teto = vTetoComodo.x - vTetoComodo.z * max(0.0, abs(vPosComodo.y) - vTetoComodo.y);
   float aresta = ${forro ? 'min(d.x, d.y)' : 'min(abs(teto - vPosComodo.z), vPosComodo.z)'};
-  float contato = mix(${forro ? '0.84' : '0.89'}, 1.0, smoothstep(0.0, 0.30, aresta));
+  float contato = mix(${forro ? '0.79' : '0.88'}, 1.0, smoothstep(0.0, ${forro ? '0.44' : '0.33'}, aresta));
   reflectedLight.indirectDiffuse *= contato;
   reflectedLight.directDiffuse *= contato * (1.0 - luzNoite * ${forro ? '1.0' : '0.65'});
 }`);
@@ -115,6 +115,8 @@ if (interno) {
 
 export function reflexoGranito(mat) {
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.luzDia = luzDia;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float luzDia;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 difuso = totalDiffuse * vec3(0.36, 0.42, 0.19);
       vec3 reflexo = totalSpecular;
@@ -123,7 +125,18 @@ export function reflexoGranito(mat) {
           + (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
       #endif
       float brilho = dot(reflexo, vec3(0.2126, 0.7152, 0.0722));
-      outgoingLight = difuso + vec3(0.88, 0.97, 0.83) * (0.23 * brilho / (0.4 + brilho));
+      vec3 polido = vec3(0.88, 0.97, 0.83) * (0.42 * brilho / (0.34 + brilho));
+      #ifdef USE_ENVMAP
+        // Lóbulo largo de céu sobre o verniz. A orientação acompanha o
+        // raio refletido, preservando a leitura do grão e do fundo escuro.
+        vec3 vista = normalize(vViewPosition);
+        vec3 raio = inverseTransformDirection(reflect(-vista, nonPerturbedNormal), viewMatrix);
+        vec2 desvio = vec2(raio.x / 0.10, (raio.y - 0.39) / 0.095);
+        float lobo = exp(-dot(desvio, desvio));
+        vec3 ceu = getIBLRadiance(vista, nonPerturbedNormal, 0.15);
+        polido += (ceu / (vec3(0.4) + ceu)) * vec3(0.77, 1.0, 0.65) * (0.30 * lobo * luzDia);
+      #endif
+      outgoingLight = difuso + polido;
       #include <opaque_fragment>`);
   };
 }

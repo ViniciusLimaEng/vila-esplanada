@@ -16,7 +16,7 @@ export function mats() {
     inox: F(0xc9ccd0, 0.36, { metalness: 0.78, anisotropy: 0.42 }), preto: S(0x1b1d20, 0.35, 0.1), vidro_preto: S(0x0d0f12, 0.12, 0.2),
     branco: S(0xf3f4f2, 0.38), louca: F(0xfafaf8, 0.25, { clearcoat: 0.55, clearcoatRoughness: 0.18 }),
     louca_fundo: F(0xfafaf8, 0.33, { clearcoat: 0.38, clearcoatRoughness: 0.24 }),
-    granito: F(0x1f3a2e, 0.27, { clearcoat: 0.9, clearcoatRoughness: 0.13 }),
+    granito: F(0x1f3a2e, 0.20, { clearcoat: 1, clearcoatRoughness: 0.095 }),
     cromado: F(0xd5d9dc, 0.2, { metalness: 0.92 }), agua: S(0x2a3238, 0.1, 0.2), tampo_claro: S(0xc9c4b8, 0.45),
     fallback: S(0xb8a58a, 0.8),
   };

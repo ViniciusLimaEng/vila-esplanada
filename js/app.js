@@ -380,8 +380,8 @@ async function iniciar3D() {
     sol.intensity = 0;
     hemi.color.set(HEMI_NOITE[0]);
     hemi.groundColor.set(HEMI_NOITE[1]);
-    hemi.intensity = 0.3;
-    c3.acenderArandelas(casasLista(), true, 3.5);
+    hemi.intensity = 0.17;
+    c3.acenderArandelas(casasLista(), true, 1.2);
   }
   app.noite = false;
   app.definirNoite = (on) => {
@@ -602,7 +602,7 @@ function comecarTour() {
     posicaoCamera: (p) => {
       if (p.nome === 'W.C.') { // T9 (P2): camera dentro do W.C., sob a estrutura, voltada para as loucas e o box
         const s = p.cy < 0 ? -1 : 1, [x0, x1, y0, y1] = p.caixa, lo = s > 0 ? y0 : -y1, hi = s > 0 ? y1 : -y0;
-        return { pos: S(x0 + 0.13, s * (lo + 0.15), 2.28), alvo: S(x1 - 0.38, s * (lo + (hi - lo) * 0.49), 0.48) };
+        return { pos: S(x0 + 0.12, s * (lo + 0.09), 2.49), alvo: S(x1 - 0.33, s * (lo + (hi - lo) * 0.285), 0.55) };
       }
       // R01 27/11: camera DENTRO do ambiente anunciado, abaixo do topo das paredes, mirando o centro dele. Candidatos: os cantos
       // e o meio dos lados da caixa (recuados da parede); fica o de vista mais livre ate o alvo. No celular (retrato, campo

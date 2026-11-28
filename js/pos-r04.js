@@ -134,7 +134,12 @@ export function criarPos(THREE, renderer, scene, camera, SAOPass) {
     samples: renderer.capabilities.isWebGL2 ? 2 : 0,
   });
   const sao = SAOPass ? new SAOPass(scene, camera, new THREE.Vector2(1, 1)) : null;
-  if (sao) Object.assign(sao.params, { saoIntensity: 0.09, saoBias: 0.5, saoScale: 12, saoKernelRadius: 24 });
+  if (sao) {
+    // O depth/normal do r160 é produzido com material de substituição.
+    // Forros e paredes usam duas faces no passe de cor.
+    sao.normalMaterial.side = THREE.DoubleSide;
+    Object.assign(sao.params, { saoIntensity: 0.035, saoBias: 0.5, saoScale: 12, saoKernelRadius: 18 });
+  }
   const alvoAO = !sao ? new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }) : null;
   const texel = { value: new THREE.Vector2() };
   const profundidade = { value: principal.depthTexture };
