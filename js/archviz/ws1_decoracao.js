@@ -105,9 +105,10 @@ export function criarDecoracao(dadosCasa, opcoes = {}) {
     const material = X.espelho.clone();
     material.color.set(0xf1f4f5);
     material.envMap = opcoes.ambiente?.env ?? null;
-    material.envMapIntensity = 0.9;
-    material.metalness = material.envMap ? 0.68 : 0.18;
-    material.roughness = 0.12;
+    // O HDR exterior serve apenas como brilho residual no espelho interno.
+    material.envMapIntensity = 0.16;
+    material.metalness = 0.28;
+    material.roughness = 0.23;
     c.rb(sub, X.moldura_preta, 0.50, 0.012, 0.70, 0, 0.012, 1.12, 0.003);
     const face = c.rb(sub, material, 0.482, 0.003, 0.682, 0, 0.019, 1.129, 0);
     face.name = 'reflexo_espelho';
@@ -120,11 +121,23 @@ export function criarDecoracao(dadosCasa, opcoes = {}) {
   // plantas: um vaso por Quarto/Sala perto de uma janela, em ponto livre
   const folhas = (grp, x, y, z0, alt, seed) => {
     const n = c.leve ? 5 : 9;
+    const hastes = new THREE.Group();
+    hastes.name = 'hastes';
+    grp.add(hastes);
+    const base = new THREE.Vector3(x, y, z0 - 0.02);
+    const eixo = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + seed, r = 0.05 + 0.04 * ((i * 7 + seed * 3) % 3);
       const geo = new THREE.SphereGeometry(1, c.leve ? 6 : 10, c.leve ? 4 : 8);
       const m = c.colocar(grp, geo, i % 2 ? X.folha : X.folha2, x + Math.cos(a) * r, y + Math.sin(a) * r, z0 + alt * (0.55 + 0.4 * ((i * 5) % n) / n));
       m.scale.set(0.07, 0.07, alt * 0.28); m.rotation.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0);
+      const ponta = m.position.clone();
+      ponta.z -= alt * 0.12;
+      const direcao = ponta.clone().sub(base);
+      const meio = base.clone().lerp(ponta, 0.5);
+      const haste = c.colocar(hastes, new THREE.CylinderGeometry(0.005, 0.009, direcao.length(), 7),
+        X.folha, meio.x, meio.y, meio.z);
+      haste.quaternion.setFromUnitVectors(eixo, direcao.normalize());
     }
   };
   for (const A of amb) {

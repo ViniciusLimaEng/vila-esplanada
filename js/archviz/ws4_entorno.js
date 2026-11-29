@@ -58,7 +58,7 @@ function geometriaArbusto(rnd) {
   const escuro = cor(0x1b3a18), claro = cor(0x4f8a2e);
   const bolhas = [[0, 0, 0.30, 0.32], [0.22, 0.08, 0.24, 0.24], [-0.2, -0.1, 0.22, 0.25], [0.04, -0.2, 0.2, 0.21], [-0.06, 0.2, 0.42, 0.2]];
   for (const [cx, cy, cz, r] of bolhas) {
-    const g = new THREE.IcosahedronGeometry(1, 2).toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(1, 2);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -67,10 +67,12 @@ function geometriaArbusto(rnd) {
       pos.push(cx + x * k, cy + y * k, wz);
       const n = new THREE.Vector3(x, y, z).normalize();
       nor.push(n.x * 0.7, n.y * 0.7, 0.4 + n.z * 0.6);
-      const t = Math.min(1, Math.max(0, wz / 0.65)) * (0.75 + 0.25 * rnd());
+      const variacao = 0.75 + 0.25 * rnd();
+      const t = Math.min(1, Math.max(0, wz / 0.65)) * variacao;
       const c = escuro.clone().lerp(claro, t);
       col.push(c.r, c.g, c.b);
     }
+    g.dispose();
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -125,10 +127,13 @@ function corredores(d) {
 const pontosDeAcesso = (d) => d.aberturas.filter((a) => a.tipo === 'porta' || a.tipo === 'portao').map((a) => a.centro);
 
 // ---------------------------------------------------------------- construcao por lote
-function construirLote({ lote, d, acabamentos, semente }) {
+function construirLote({ lote, d, acabamentos, semente, espessuraMuro }) {
   const g = new THREE.Group();
   g.name = 'ws4_lote_' + lote;
   g.userData = { lote };
+  const jardim = new THREE.Group();
+  jardim.name = 'ws4_jardim_' + lote;
+  g.add(jardim);
   const rnd = prng(semente);
   const poligonos = poligonosDeGrama(d, acabamentos);
   const sinal = d.lote_poly.some((p) => p[1] > 0) ? 1 : -1;
@@ -141,7 +146,7 @@ function construirLote({ lote, d, acabamentos, semente }) {
   for (const { poligono, area } of poligonos) {
     const xs = poligono.map((p) => p[0]), ys = poligono.map((p) => p[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const rets = retangulosCanteiro(poligono, 0.45);
+    const rets = retangulosCanteiro(poligono, 0.60);
     leitos.push(...rets);
     const emCanteiro = (x, y) => rets.some((r) => noRet(x, y, r));
     // tufos: so dentro do poligono (afastados 8 cm da borda) e fora dos canteiros
@@ -167,6 +172,7 @@ function construirLote({ lote, d, acabamentos, semente }) {
       for (let k = 0, tent = 0; k < alvo && tent < 60; tent++) {
         const x = r.x0 + (0.2 + 0.6 * rnd()) * (r.x1 - r.x0), y = r.y0 + (0.25 + 0.5 * rnd()) * (r.y1 - r.y0);
         if (!dentroPoligono(x, y, poligono) || emCorredor(x, y)) continue;
+        if (distBorda(x, y, d.lote_poly) < espessuraMuro + 0.27) continue;
         if (acessos.some((c) => Math.hypot(x - c[0], y - c[1]) < 1.0)) continue;
         if (arbustos.some((a) => Math.hypot(x - a[0], y - a[1]) < 1.2)) continue;
         arbustos.push([x, y, rnd(), rnd(), rnd()]);
@@ -192,7 +198,7 @@ function construirLote({ lote, d, acabamentos, semente }) {
     m.frustumCulled = false;
     etiqueta(inerte(m), superficie, { lote, tipo: nome, total: lista.length });
     todos.push(m);
-    g.add(m);
+    jardim.add(m);
     return m;
   };
 
@@ -212,10 +218,16 @@ function construirLote({ lote, d, acabamentos, semente }) {
     c.setRGB(t * 0.95, t * 0.92, t * 0.86);
   });
   const matArbusto = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  instancias(geometriaArbusto(prng(semente ^ 0x51ed)), matArbusto, arbustos, 'ws4_arbustos', 'vegetacao', (it, p, s, c) => {
+  const geoArbusto = geometriaArbusto(prng(semente ^ 0x51ed));
+  const vertices = geoArbusto.attributes.position;
+  let raio = 0;
+  for (let i = 0; i < vertices.count; i++) raio = Math.max(raio, Math.hypot(vertices.getX(i), vertices.getY(i)));
+  instancias(geoArbusto, matArbusto, arbustos, 'ws4_arbustos', 'vegetacao', (it, p, s, c) => {
     p.set(it[0], it[1], Z_GRAMA + 0.005);
-    const t = 0.75 + 0.5 * it[2];
-    s.set(t, t, 0.85 + 0.5 * it[3]);
+    // O raio inclui todos os vertices e independe da rotacao da instancia.
+    const folga = distBorda(p.x, p.y, d.lote_poly) - espessuraMuro - 0.015;
+    const t = Math.min(0.75 + 0.5 * it[2], folga / raio);
+    s.set(t, t, Math.min(0.85 + 0.5 * it[3], 1.35 * t));
     c.setRGB(0.85 + 0.3 * it[3], 0.9 + 0.2 * it[2], 0.85 + 0.2 * it[4]);
   });
 
@@ -226,7 +238,7 @@ function construirLote({ lote, d, acabamentos, semente }) {
     m.name = 'ws4_canteiro_leito';
     m.position.set((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, Z_GRAMA + 0.006);
     etiqueta(inerte(m), 'concreto', { lote });
-    g.add(m);
+    jardim.add(m);
   }
 
   // ---- calcada: piso tatil direcional e de alerta (ilustrativo), interrompido no rebaixo do portao
@@ -268,7 +280,7 @@ function construirLote({ lote, d, acabamentos, semente }) {
   I(new THREE.BoxGeometry(0.03, 0.5, 0.005), barras, 'ws4_tatil_barras', 0.0025);
   I(new THREE.CylinderGeometry(0.012, 0.018, 0.006, 8).rotateX(Math.PI / 2), pinos, 'ws4_tatil_pinos', 0.003);
 
-  // ---- vizinho lateral (volume neutro translucido), recuado para nao encostar no muro de divisa
+  // ---- vizinho lateral recuado do muro de divisa
   const vizY = sinal * 8.55;
   const viz = volumeVizinho({ x0: 3.0, x1: 11.5, y0: vizY, y1: vizY + sinal * 5.2, h: 2.7, nome: 'ws4_vizinho_lateral', lote });
   g.add(viz.grupo);
@@ -282,53 +294,152 @@ function construirLote({ lote, d, acabamentos, semente }) {
 }
 
 // ---------------------------------------------------------------- vizinhos, rua, ceu
+function criarTronco() {
+  const pos = [], cores = [], indices = [];
+  const cascaEscura = cor(0x3e3025), cascaClara = cor(0x826951);
+  const lados = 14, aneis = 12;
+  const ramo = (pontos, base, ponta, raiz = 0) => {
+    const curva = new THREE.CatmullRomCurve3(pontos.map(p => new THREE.Vector3(...p)));
+    const { normals, binormals } = curva.computeFrenetFrames(aneis, false);
+    const inicio = pos.length / 3;
+    const p = new THREE.Vector3();
+    const c = new THREE.Color();
+    for (let i = 0; i <= aneis; i++) {
+      const t = i / aneis, centro = curva.getPointAt(t);
+      for (let j = 0; j < lados; j++) {
+        const a = j * 2 * Math.PI / lados;
+        const estria = 0.6 * Math.sin(5 * a + 0.4 * t) + 0.4 * Math.sin(8 * a - 2 * t);
+        const r = THREE.MathUtils.lerp(base, ponta, t) * (1 + 0.16 * estria) +
+          raiz * (1 - t) ** 10 * (0.55 + 0.45 * Math.cos(4 * a));
+        p.copy(centro).addScaledVector(normals[i], r * Math.cos(a)).addScaledVector(binormals[i], r * Math.sin(a));
+        pos.push(p.x, p.y, p.z);
+        c.copy(cascaEscura).lerp(cascaClara, 0.46 + 0.32 * estria + 0.12 * Math.sin(11 * t + a));
+        cores.push(c.r, c.g, c.b);
+        if (i < aneis) {
+          const v = inicio + i * lados + j, seguinte = inicio + i * lados + (j + 1) % lados;
+          indices.push(v, seguinte, v + lados, seguinte, seguinte + lados, v + lados);
+        }
+      }
+    }
+  };
+  ramo([[0, 0, 0], [-0.045, 0.035, 0.64], [0.04, -0.03, 1.28], [0.14, 0.04, 2.04]], 0.09, 0.023, 0.10);
+  ramo([[0, 0, 0.82], [-0.14, 0.06, 1.15], [-0.40, 0.18, 1.63], [-0.52, 0.24, 1.94]], 0.055, 0.007);
+  ramo([[0.03, 0, 1.04], [0.15, -0.14, 1.29], [0.43, -0.37, 1.69], [0.47, -0.39, 1.94]], 0.047, 0.007);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function criarCopa(semente) {
+  const rnd = prng(semente), fase = rnd() * Math.PI * 2;
+  const escuro = cor(0x223c1c), claro = cor(0x709540), c = new THREE.Color();
+  const ponto = (n, p) => {
+    const { x, y, z } = n;
+    const relevo = 1 + 0.23 * ruido(x + fase, y, z) + 0.12 * ruido(x * 2 + fase, y * 2, z * 2);
+    const largura = 0.90 + 0.15 * z;
+    return p.set(0.10 + x * 1.06 * relevo * largura, y * relevo * largura, 2.15 + z * 0.89 * relevo);
+  };
+  const copa = new THREE.SphereGeometry(1, 80, 52).rotateX(Math.PI / 2);
+  const pos = copa.attributes.position, cores = [];
+  const n = new THREE.Vector3(), centro = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    n.fromBufferAttribute(pos, i);
+    ponto(n, centro);
+    pos.setXYZ(i, centro.x, centro.y, centro.z);
+    c.copy(escuro).lerp(claro, 0.37 + 0.25 * n.z + 0.17 * ruido(n.x * 3, n.y * 3, n.z * 3));
+    cores.push(c.r, c.g, c.b);
+  }
+  copa.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+  copa.computeVertexNormals();
+
+  // Folhas em pequenos ramos sobre a copa, com dobras e intervalos entre as pontas.
+  const vertices = [], tonalidades = [], indices = [];
+  const u = new THREE.Vector3(), v = new THREE.Vector3(), eixo = new THREE.Vector3(0, 0, 1);
+  const p = new THREE.Vector3();
+  const ramos = 1650;
+  for (let i = 0; i < ramos; i++) {
+    const z = 1 - 2 * (i + 0.5) / ramos, a = i * Math.PI * (3 - Math.sqrt(5)) + rnd() * 0.32;
+    const r = Math.sqrt(1 - z * z);
+    n.set(r * Math.cos(a), r * Math.sin(a), z);
+    ponto(n, centro).addScaledVector(n, 0.018 + 0.075 * rnd());
+    u.crossVectors(n, eixo).normalize().applyAxisAngle(n, rnd() * Math.PI);
+    v.crossVectors(n, u);
+    for (let j = -1; j <= 1; j++) {
+      const l = 0.038 + rnd() * 0.034, w = l * 0.43;
+      c.copy(escuro).lerp(claro, 0.42 + 0.15 * z + 0.35 * rnd());
+      const k = vertices.length / 3;
+      for (const [du, dv, dn] of [[-l, 0, 0], [0, w, 0], [l, 0, 0.009], [0, -w, 0], [0, 0, 0.016]]) {
+        p.copy(centro).addScaledVector(u, du + j * l * 0.7)
+          .addScaledVector(v, dv + j * w * 1.2).addScaledVector(n, dn + j * 0.009);
+        vertices.push(p.x, p.y, p.z);
+        tonalidades.push(c.r, c.g, c.b);
+      }
+      indices.push(k, k + 4, k + 1, k + 1, k + 4, k + 2, k + 2, k + 4, k + 3, k + 3, k + 4, k);
+    }
+  }
+  const folhas = new THREE.BufferGeometry();
+  folhas.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  folhas.setAttribute('color', new THREE.Float32BufferAttribute(tonalidades, 3));
+  folhas.setIndex(indices);
+  folhas.computeVertexNormals();
+  return { copa, folhas };
+}
+
 function criarArvore(x, y, semente) {
   const g = new THREE.Group();
   g.position.set(x, y, -0.05);
-  const tronco = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.11, 1.7, 7).rotateX(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x544131, roughness: 1 }),
+  const geometrias = criarCopa(semente);
+  const malha = (geo, nome, side = THREE.FrontSide) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side }));
+    m.name = nome;
+    return etiqueta(inerte(m), 'vegetacao');
+  };
+  g.add(
+    malha(criarTronco(), 'ws4_arvore_tronco'),
+    malha(geometrias.copa, 'ws4_arvore_copa'),
+    malha(geometrias.folhas, 'ws4_arvore_folhas', THREE.DoubleSide),
   );
-  tronco.name = 'ws4_arvore_tronco';
-  tronco.position.z = 0.85;
-  const copa = new THREE.Mesh(
-    geometriaArbusto(prng(semente)),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-  );
-  copa.name = 'ws4_arvore_copa';
-  copa.position.z = 1.35;
-  copa.scale.set(1.70, 1.75, 1.95);
-  g.add(etiqueta(inerte(tronco), 'vegetacao'), etiqueta(inerte(copa), 'vegetacao'));
-  const selo = criarSelo(SELO, 0.40);
-  if (selo) {
-    selo.position.z = 2.90;
-    g.add(selo);
-  }
   return g;
 }
-
 function volumeVizinho({ x0, x1, y0, y1, h, nome, lote }) {
   const g = new THREE.Group();
   g.name = nome;
   g.userData = { lote, selo: SELO };
   const xa = Math.min(x0, x1), ya = Math.min(y0, y1), w = Math.abs(x1 - x0), p = Math.abs(y1 - y0);
-  const geo = new THREE.BoxGeometry(w, p, h);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xe4e6e8, roughness: 1, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false });
-  const caixa = new THREE.Mesh(geo, mat);
+  const parede = new THREE.MeshStandardMaterial({ color: 0xb7b7ac, roughness: 1 });
+  const caixa = new THREE.Mesh(new THREE.BoxGeometry(w, p, h), parede);
   caixa.name = nome + '_volume';
   caixa.position.set(xa + w / 2, ya + p / 2, h / 2);
-  caixa.renderOrder = 2;
   etiqueta(inerte(caixa), 'reboco', { lote, tipo: 'vizinho' });
-  caixa.receiveShadow = false;
-  const linhas = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xaeb4ba, transparent: true, opacity: 0.55 }));
-  linhas.position.copy(caixa.position);
-  linhas.name = nome + '_arestas';
-  semRaycast(linhas);
-  etiqueta(linhas, 'reboco', { lote, tipo: 'vizinho' });
-  g.add(caixa, linhas);
-  const ponto = [xa + w / 2, ya + p / 2, h + 0.9];
+
+  // Cobertura de quatro águas simples, com cumeeira no eixo maior do volume.
+  const a = w / 2 + 0.12, b = p / 2 + 0.12, altura = 0.65;
+  const vertices = [
+    [-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0],
+    [-Math.max(0, a - b), -Math.max(0, b - a), altura],
+    [Math.max(0, a - b), Math.max(0, b - a), altura],
+  ];
+  const faces = w >= p ? [0, 1, 5, 0, 5, 4, 1, 2, 5, 2, 3, 4, 2, 4, 5, 3, 0, 4]
+    : [0, 1, 4, 1, 2, 5, 1, 5, 4, 2, 3, 5, 3, 0, 4, 3, 4, 5];
+  const cobertura = new THREE.BufferGeometry();
+  cobertura.setAttribute('position', new THREE.Float32BufferAttribute(faces.flatMap(i => vertices[i]), 3));
+  cobertura.computeVertexNormals();
+  const telhado = new THREE.Mesh(cobertura, new THREE.MeshStandardMaterial({ color: 0x777c77, roughness: 1 }));
+  telhado.name = nome + '_telhado';
+  telhado.position.set(caixa.position.x, caixa.position.y, h);
+  etiqueta(inerte(telhado), 'concreto', { lote, tipo: 'vizinho' });
+  g.add(caixa, telhado);
+
+  const ponto = [caixa.position.x, caixa.position.y, h + altura + 0.23];
   const selo = criarSelo(SELO);
-  if (selo) { selo.position.set(...ponto); g.add(selo); }
+  if (selo) {
+    selo.scale.set(1.45, 1.45 / 4, 1);
+    selo.position.set(...ponto);
+    g.add(selo);
+  }
   return { grupo: g, selo: { texto: SELO, tipo: 'vizinho', ponto } };
 }
 
@@ -345,17 +456,20 @@ function construirCeu(ambiente) {
     uNoite: { value: 0 }, uDia: { value: 1 }, uExpo: { value: 0.9 }, uRot: { value: 0 },
     uAlturaSol: { value: Math.PI * (0.5 - 267.5 / 1024) },
     uTinta: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: FOG_DIA.clone() },
-    uHorizonteN: { value: cor(0x142344) }, uMeioN: { value: cor(0x0d1932) }, uZenitN: { value: cor(0x070d20) },
+    uHorizonteN: { value: cor(0x22334e) }, uMeioN: { value: cor(0x122547) }, uZenitN: { value: cor(0x080f24) },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false, fog: false, side: THREE.BackSide,
+    dithering: true,
     vertexShader: `varying vec3 vDir;
       void main() {
         vDir = normalize(mat3(modelMatrix) * position);
         vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * vDir * 50.0, 1.0);
         gl_Position = p.xyww;
       }`,
-    fragmentShader: `uniform sampler2D uMapa; uniform float uUsa, uNoite, uDia, uExpo, uRot, uAlturaSol;
+    fragmentShader: `#include <common>
+      #include <dithering_pars_fragment>
+      uniform sampler2D uMapa; uniform float uUsa, uNoite, uDia, uExpo, uRot, uAlturaSol;
       uniform vec3 uTinta, uFog, uHorizonteN, uMeioN, uZenitN; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir); float h = d.y; vec3 dia;
@@ -375,7 +489,9 @@ function construirCeu(ambiente) {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb = mix(linearToOutputTexel(vec4(uFog, 1.0)).rgb, gl_FragColor.rgb, smoothstep(0.0, 0.10, h));
+        gl_FragColor.rgb = mix(linearToOutputTexel(vec4(uFog, 1.0)).rgb, gl_FragColor.rgb,
+          smoothstep(0.0, mix(0.075, 0.038, uNoite), h));
+        #include <dithering_fragment>
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
@@ -396,11 +512,11 @@ function suavizarHorizonte(mat, grama = false) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
       #include <fog_fragment>
       #ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(75.0, 160.0, vFogDepth));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(116.0, 191.0, vFogDepth));
       #endif`);
     if (grama) shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>', `
       #ifdef USE_FOG
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * 0.65, smoothstep(22.0, 62.0, vFogDepth));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * 0.65, smoothstep(34.0, 112.0, vFogDepth));
       #endif
       #include <alphamap_fragment>`);
   };
@@ -417,6 +533,7 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
   grupo.name = 'ws4_entorno';
   grupo.userData = { selo: SELO, selos: [] };
   const todasInst = [];
+  const jardins = new Map();
 
   const pontosLote = casas.flatMap(({ d }) => d.lote_poly);
   const xf = Math.max(...pontosLote.map((p) => p[0])), yMin = Math.min(...pontosLote.map((p) => p[1])), yMax = Math.max(...pontosLote.map((p) => p[1]));
@@ -424,7 +541,11 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
 
   // lotes: tufos, canteiros, tatil, vizinho lateral
   casas.forEach(({ lote, d }, i) => {
-    const g = construirLote({ lote, d, acabamentos, semente: 0x5f3759df + i * 7919 + Number.parseInt(lote, 10) });
+    const g = construirLote({
+      lote, d, acabamentos, espessuraMuro: parametros.muro_espessura ?? 0.15,
+      semente: 0x5f3759df + i * 7919 + Number.parseInt(lote, 10),
+    });
+    jardins.set(lote, g.getObjectByName('ws4_jardim_' + lote));
     grupo.add(g);
     todasInst.push(...g.userData.instancias);
     grupo.userData.selos.push(...g.userData.selos);
@@ -483,8 +604,8 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
   etiqueta(inerte(fm), 'plastico', { tipo: 'sinalizacao' });
   comum.add(fm);
   // vizinhos do outro lado da rua (volumes neutros)
-  const xv = xr + GUIA_L + calcada + 3.0;
-  const defronte = [[-15, -3.5, 3.3], [3.5, 15, 5.6]].map(([a, b, h]) => volumeVizinho({ x0: xv, x1: xv + 9, y0: a, y1: b, h, nome: 'ws4_vizinho_defronte', lote: null }));
+  const xv = xr + GUIA_L + calcada + 4.5;
+  const defronte = [[-35, -28, 2.65], [-26, -19, 2.85]].map(([a, b, h]) => volumeVizinho({ x0: xv, x1: xv + 7, y0: a, y1: b, h, nome: 'ws4_vizinho_defronte', lote: null }));
   defronte.forEach((v) => { comum.add(v.grupo); grupo.userData.selos.push(v.selo); });
   // O catálogo WS3 gera UV em metros no frame do sítio para os pisos urbanos.
   for (const m of comum.children) {
@@ -516,17 +637,34 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
   };
   aplicarQualidade(qualidade);
 
+  const rotulos = grupo.getObjectsByProperty('name', 'ws4_selo');
+  const projetado = new THREE.Vector3(), emVista = new THREE.Vector3();
   const co = new THREE.Color(), tinta = new THREE.Color();
+  function enquadrarRotulos(camera) {
+    if (!camera || !rotulos.length) return;
+    camera.updateMatrixWorld();
+    for (const selo of rotulos) {
+      const centro = selo.getWorldPosition(projetado);
+      const profundidade = -emVista.copy(centro).applyMatrix4(camera.matrixWorldInverse).z;
+      centro.project(camera);
+      const bordaX = selo.scale.x * camera.projectionMatrix.elements[0] / (2 * profundidade);
+      const bordaY = selo.scale.y * camera.projectionMatrix.elements[5] / (2 * profundidade);
+      selo.visible = profundidade > camera.near && centro.z <= 1 &&
+        Math.abs(centro.x) + bordaX < 0.97 && Math.abs(centro.y) + bordaY < 0.97;
+    }
+  }
   /** hora (0-24), noite (bool), qualidade. Devolve true enquanto a transicao de 0,8 s anima (peca novo quadro). */
   function atualizar({ hora = estado.hora, noite = estado.noite, qualidade: q = estado.qualidade,
-    alturaCamera = estado.alturaCamera } = {}) {
+    alturaCamera = estado.alturaCamera, camera, progressoNoite } = {}) {
+    enquadrarRotulos(camera);
     estado.alturaCamera = alturaCamera;
     estado.hora = hora;
     estado.noite = !!noite;
     aplicarQualidade(q);
     const altitude = THREE.MathUtils.smoothstep(alturaCamera, 5, 25);
-    fog.density = DENS_FOG[estado.qualidade] * mistura(1, 0.43, altitude);
-    tr.alvo(estado.noite ? 1 : 0);
+    fog.density = DENS_FOG[estado.qualidade] * mistura(1, 0.14, altitude);
+    if (progressoNoite === undefined) tr.alvo(estado.noite ? 1 : 0);
+    else tr.forcar(progressoNoite);
     const { valor: n, animando } = tr.passo();
     const f = Math.max(0, Math.sin(((hora - 6) / 12) * Math.PI));            // 0 amanhecer/entardecer, 1 meio-dia
     const baixo = 1 - Math.min(1, f / 0.35);                                  // sol baixo: tinta quente
@@ -545,6 +683,9 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
 
   return {
     grupo, fog, atualizar, terreno, selo: SELO, selos: grupo.userData.selos,
+    definirLotesVisiveis(lotes) {
+      for (const [lote, jardim] of jardins) jardim.visible = lotes.has(lote);
+    },
     definirRotacaoCeu(rad, altura = ceu.u.uAlturaSol.value) {
       ceu.u.uRot.value = rad;
       ceu.u.uAlturaSol.value = THREE.MathUtils.clamp(altura, 0.01, Math.PI / 2 - 0.01);

@@ -66,12 +66,14 @@ export function montarHUD(elemento, estado, comandos) {
   const mais = botao('Controles', 'ws5-controles', () => alternarPainel(painel), 'controles');
   const ficha = botao('Ficha', 'ws5-ficha', () => alternarPainel(gaveta), 'ficha');
   const painel = criar('section', '', { id: 'ws5-painel', class: 'ws5-painel ws5-vidro', 'aria-label': 'Controles do visualizador', hidden: '' });
-  const gaveta = criar('aside', '', { id: 'ws5-gaveta', class: 'ws5-gaveta ws5-vidro', 'aria-labelledby': 'ws5-gaveta-titulo', hidden: '' });
+  const gaveta = criar('aside', '', { id: 'ws5-gaveta', class: 'ws5-gaveta ws5-vidro', 'aria-labelledby': 'ws5-gaveta-titulo', tabindex: '0', hidden: '' });
   const legenda = criar('div', '', { class: 'ws5-legenda ws5-vidro', role: 'status', hidden: '' });
   const camadaPontos = criar('div', '', { class: 'ws5-pontos' });
   const detalhes = criar('div', '', { class: 'ws5-detalhes', tabindex: '-1', role: 'status', hidden: '' });
   mais.setAttribute('aria-controls', painel.id);
   ficha.setAttribute('aria-controls', gaveta.id);
+  mais.setAttribute('aria-expanded', 'false');
+  ficha.setAttribute('aria-expanded', 'false');
   const abas = criar('div', '', { class: 'ws5-abas', role: 'tablist', 'aria-label': 'Vista' });
   for (const [aba, b, vista] of [['3d', aba3d, 'vista3d'], ['planta', abaPlanta, 'vistaPlanta']]) {
     b.dataset.aba = aba;
@@ -90,6 +92,22 @@ export function montarHUD(elemento, estado, comandos) {
   barra.append(abas, mais, ficha);
   hud.append(camadaPontos, legenda, barra, painel, gaveta);
   elemento.append(hud);
+  const quadro = elemento.querySelector('#quadro3d');
+  const joy = elemento.querySelector('#joy');
+  const planta = elemento.querySelector('#svgPlanta');
+  const limites = new ResizeObserver(() => {
+    const cena = elemento.getBoundingClientRect();
+    const canvas = (estado.aba === '3d' ? quadro : planta)?.getBoundingClientRect();
+    const joystick = joy?.getBoundingClientRect();
+    const limite = joystick?.height ? Math.min(canvas.bottom, joystick.top) : canvas?.bottom;
+    if (canvas?.height) {
+      hud.style.setProperty('--ws5-limite', `${Math.max(0, cena.bottom - limite)}px`);
+    }
+    atualizarPontos();
+  });
+  for (const observado of [elemento, quadro, planta, joy]) {
+    if (observado) limites.observe(observado);
+  }
 
   let aberto;
   let focoAnterior;
@@ -117,8 +135,9 @@ export function montarHUD(elemento, estado, comandos) {
     gaveta.hidden = alvo !== gaveta;
     mais.setAttribute('aria-expanded', String(alvo === painel));
     ficha.setAttribute('aria-expanded', String(alvo === gaveta));
-    atualizarPontos();
+    atualizar();
     if (alvo) {
+      alvo.scrollTop = 0;
       (alvo === gaveta ? fecheFicha : fechePainel).focus();
     } else if (focoAnterior?.isConnected && !focoAnterior.hidden) {
       focoAnterior.focus();
@@ -217,7 +236,9 @@ export function montarHUD(elemento, estado, comandos) {
       detalhes.hidden = false;
       detalhes.focus();
     }, 'ponto');
-    b.setAttribute('aria-label', `${nome} · Lote ${lote} · ${medida}`);
+    const rotulo = `${nome} · Lote ${lote} · ${medida}`;
+    b.setAttribute('aria-label', rotulo);
+    b.title = rotulo;
     b.className = 'ws5-hotspot';
     camadaPontos.append(b);
     return { ...marcador, b };
@@ -226,18 +247,19 @@ export function montarHUD(elemento, estado, comandos) {
   function atualizarPontos() {
     camadaPontos.hidden = aberto != null || estado.aba !== '3d' || estado.tem3d === false || !mostraPontos;
     if (camadaPontos.hidden) return;
-    const { clientWidth: largura, clientHeight: altura } = elemento;
-    const reservaInferior = altura - barra.offsetTop;
+    const largura = quadro?.clientWidth || elemento.clientWidth;
+    const altura = quadro?.clientHeight || elemento.clientHeight;
+    const fim = Math.min(altura, barra.offsetTop);
     const reservaSuperior = legenda.hidden ? 0 : legenda.offsetTop + legenda.offsetHeight;
     const areaHUD = barra.offsetWidth * barra.offsetHeight
       + (legenda.hidden ? 0 : legenda.offsetWidth * legenda.offsetHeight);
-    const maxPontos = Math.max(0, Math.floor((largura * altura * 0.1 - areaHUD) / (44 * 44)));
+    const maxPontos = Math.min(8, Math.max(0, Math.floor((largura * altura * 0.1 - areaHUD) / (44 * 44))));
     const ocupados = [];
     for (const { ponto, lote, b } of hotspots) {
       const pos = (estado.lote === 'ambas' || estado.lote === lote) && comandos.projetarPonto?.(ponto);
       const cabe = ocupados.length < maxPontos && pos && !pos.oculto && pos.x >= 24 && pos.x <= largura - 24
-        && pos.y >= reservaSuperior + 24 && pos.y <= altura - reservaInferior - 24
-        && !ocupados.some(({ x, y }) => Math.abs(pos.x - x) < 46 && Math.abs(pos.y - y) < 46);
+        && pos.y >= reservaSuperior + 24 && pos.y <= fim - 24
+        && !ocupados.some(({ x, y }) => Math.hypot(pos.x - x, pos.y - y) < 66);
       b.hidden = !cabe;
       if (cabe) {
         b.style.left = `${pos.x}px`;
@@ -260,7 +282,7 @@ export function montarHUD(elemento, estado, comandos) {
     grade3d.hidden = !em3d;
     pontos.hidden = !comandos.projetarPonto || !hotspots.length;
     pressionado(pontos, mostraPontos);
-    zoom.hidden = em3d && !comandos.zoom3d;
+    zoom.hidden = em3d && (!comandos.zoom3d || Boolean(estado.andar || estado.tour));
     if (acabamento) {
       acabamento.hidden = !em3d;
       acabamento.value = estado.acabamento ?? acabamento.options[0].value;
@@ -295,6 +317,7 @@ export function montarHUD(elemento, estado, comandos) {
   return {
     atualizar, atualizarPontos,
     descartar() {
+      limites.disconnect();
       hud.remove();
       elemento.classList.remove('ws5-cena');
     },

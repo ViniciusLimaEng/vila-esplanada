@@ -30,3 +30,7 @@ O LICENSE e a seção License do README publicados no tarball declaram CC0-1.0. 
 Os peers são three >= 0.137 e postprocessing >= 6.30.0. A cópia local resolve postprocessing pelo vendor, aponta Pass.js para three/addons/ do importmap r160 e remove a referência ao sourcemap.
 SHA-256 do ESM local 05C1CCED91780F6BF42252BFC6C95B756C076B0BBD35A7D5CF229EDF196BA73A.
 
+
+three-mesh-bvh | 0.7.8 | github.com/gkjohnson/three-mesh-bvh/tree/v0.7.8 | MIT | vendor/three-mesh-bvh/three-mesh-bvh.module.js, vendor/three-mesh-bvh/LICENSE
+Tarball: registry.npmjs.org/three-mesh-bvh/-/three-mesh-bvh-0.7.8.tgz
+Integridade SHA-512 conferida com o registro npm. Peer dependency: three >= 0.151.0. ESM com import de 'three' pelo importmap r160. A cópia local preserva o bundle e retira o apontamento ao sourcemap.

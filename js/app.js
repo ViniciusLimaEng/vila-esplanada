@@ -26,7 +26,8 @@ const app = (window.__app = { estado, tourNomes: [], renderizou: false, tem3d: f
 let dados = [];
 let acabamentos = null;
 let parametros = null;
-let hud, camadas, zoomPlanta;
+let hud, camadas, zoomPlanta, liberarFichaLeve;
+let ws6, planta, navegacaoPlanta, restaurarTour;
 let v3 = null; // { THREE, renderer, scene, camera, controls, casas3d, pedir }
 
 const selecionadas = () => dados.filter((c) => estado.casa === 'ambas' || c.chave === estado.casa);
@@ -34,12 +35,59 @@ const selecionadas = () => dados.filter((c) => estado.casa === 'ambas' || c.chav
 // ------------------------------------------------------------------ planta
 const retrato = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
 function redesenhar() {
-  desenharPlanta($('svgPlanta'), selecionadas(), { rodar: retrato.matches, acabamentos }); // T9 (G1)
+  const opcoes = { rodar: retrato.matches, acabamentos };
+  if (planta) planta.desenhar(selecionadas(), opcoes);
+  else desenharPlanta($('svgPlanta'), selecionadas(), opcoes);
   legendaPisos($('legendaPlanta'), $('svgPlanta'));
 }
 
+async function carregarWs6() {
+  const [tour, caminhar, planta] = await Promise.all([
+    import('./archviz/ws6_tour.js'),
+    import('./archviz/ws6_caminhar.js'),
+    import('./archviz/ws6_planta.js'),
+  ]);
+  return { ...tour, ...caminhar, ...planta };
+}
+
+function ligarWs6(modulos) {
+  pararTour();
+  pararCaminhar();
+  const legendaDestino = document.createElement('div');
+  legendaDestino.id = 'ws6-destino-3d';
+  legendaDestino.className = 'tour';
+  legendaDestino.setAttribute('role', 'status');
+  legendaDestino.hidden = true;
+  $('tourBox').before(legendaDestino);
+  navegacaoPlanta = modulos.criarNavegacaoPlanta({
+    aoDestino: (destino) => {
+      legendaDestino.hidden = !destino;
+      legendaDestino.textContent = destino ? `${rotulo(destino.ambiente)} · Lote ${destino.lote}` : '';
+    },
+    casas: dados, camera: v3?.camera, controls: v3?.controls, tem3D: () => app.tem3d,
+    pararVisita: () => { pararTour(); pararCaminhar(); },
+    escolherCasa: (lote) => escolherCasa(dados.find((c) => c.lote === lote).chave),
+    mostrar3D: () => mostrarAba('3d'),
+    nivel: criarLeitorDePiso(),
+    renderizar: v3?.pedir, ajustarCampo,
+  });
+  planta = modulos.montarPlantaArchviz($('svgPlanta'), navegacaoPlanta);
+  ws6 = modulos;
+  redesenhar();
+  app.archviz.ws6 = true;
+}
+
+window.addEventListener('pagehide', (evento) => {
+  if (evento.persisted || !ws6) return;
+  navegacaoPlanta.parar();
+  planta.descartar();
+  pararTour();
+  pararCaminhar();
+});
+
 // ------------------------------------------------------------------ abas e selecao
 function mostrarAba(aba) {
+  navegacaoPlanta?.parar();
   if (aba !== '3d') { pararTour(); pararCaminhar(); }
   if (hud && !estado.tem3d) aba = 'planta';
   estado.aba = aba;
@@ -52,6 +100,7 @@ function mostrarAba(aba) {
 }
 
 function escolherCasa(chave) {
+  navegacaoPlanta?.parar();
   estado.casa = chave;
   estado.lote = CASAS.find(c => c.chave === chave)?.lote ?? 'ambas';
   for (const b of document.querySelectorAll('#selCasa button')) {
@@ -186,7 +235,7 @@ async function iniciar3D() {
   };
   // O carregador de um GLB tardio chama isto após anexá-lo ao grupo do lote.
   app.registrarApoiosPos = registrarApoiosPos;
-  controls.addEventListener('start', () => { gesto = true; pedir(); });
+  controls.addEventListener('start', () => { navegacaoPlanta?.parar(); gesto = true; pedir(); });
   controls.addEventListener('end', () => { gesto = false; pedir(); });
 
   const descartarWs2 = () => {
@@ -285,10 +334,16 @@ async function iniciar3D() {
     const ws4 = app.archviz?.ws4;
     if (ws4) {
       const qualidade = perfilPos();
+      const transicaoLuzes = ws4.noite.atualizar();
+      const tourTematico = Boolean(estado.tour?.paradas);
       const transicaoCeu = ws4.entorno.atualizar({
         hora: app.sol.hora, noite: app.noite, qualidade, alturaCamera: camera.position.y,
+        camera: tourTematico ? undefined : camera,
+        progressoNoite: ws4.noite.info().transicao,
       });
-      const transicaoLuzes = ws4.noite.atualizar();
+      // O selo do HUD identifica o entorno durante a visita. Os sprites podem carregar
+      // sua textura pela primeira vez quando entram no campo do voo.
+      if (tourTematico) for (const selo of ws4.selos) selo.visible = false;
       if (transicaoCeu || transicaoLuzes) pedir();
     }
     const pausa = ws2 ? motivoPausa() : ocupado();
@@ -298,6 +353,7 @@ async function iniciar3D() {
       diagnostico.media_ms = Math.round(vigia.media * 10) / 10;
       fimPos = 'tempo_de_quadro';
       posPedido = permitido = false;
+      ws2?.liberarComposicao();
       pos?.dispose();
       pos = null;
     }
@@ -347,6 +403,14 @@ async function iniciar3D() {
       r.el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
       r.el.style.top = `${(-p.y * 0.5 + 0.5) * h}px`;
       r.el.style.display = p.dentro ? '' : 'none';
+      if (p.dentro) {
+        const x = (p.x * 0.5 + 0.5) * w;
+        const y = (-p.y * 0.5 + 0.5) * h;
+        const metade = r.el.offsetWidth / 2;
+        if (x < metade + 2 || x > w - metade - 2 || y < r.el.offsetHeight + 2 || y > h - 10) {
+          r.el.style.display = 'none';
+        }
+      }
     }
   };
   const projetar = (x, y, z) => {
@@ -383,6 +447,7 @@ async function iniciar3D() {
   // enquadra a caixa [min,max] (coordenadas de sitio): camera a direcao dirH (horizontal, do alvo para a camera) e elevacao em graus,
   // na menor distancia em que os 8 cantos cabem na tela com margem; alvo = centro da caixa.
   app.enquadrarCaixa = (min, max, dirH, elev = 35, margem = 0.82) => {
+    navegacaoPlanta?.parar();
     ajustarTamanho();
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
     const n = Math.hypot(dirH[0], dirH[1]), e = (elev * Math.PI) / 180;
@@ -446,6 +511,7 @@ async function iniciar3D() {
   };
   // Posicionamento programado: a orbita manual limita a inclinacao abaixo do alvo.
   app.olhar = (pos, alvo) => {
+    navegacaoPlanta?.parar();
     camera.position.set(...S(...pos));
     controls.target.set(...S(...alvo));
     camera.lookAt(controls.target);
@@ -684,7 +750,8 @@ async function iniciar3D() {
     const noite = criarNoiteArchviz({ raiz, casas: dados, casas3d, roofZ, qualidade });
     raiz.add(entorno.grupo);
     scene.fog = entorno.fog;
-    app.archviz.ws4 = { entorno, noite };
+    app.archviz.ws4 = { entorno, noite, selos: entorno.grupo.getObjectsByProperty('name', 'ws4_selo') };
+    entorno.definirLotesVisiveis(new Set(selecionadas().map(c => c.lote)));
     luzNoturnaLocal.value = 1;
     orientarCeu();
     noite.definir(app.noite);
@@ -737,14 +804,15 @@ async function iniciar3D() {
       });
     };
     const carregarCompleto = async (hdr) => {
-      const [{ montarHUD }, { criarCamadas }, casasWs1, modulosWs4] = await Promise.all([
-        import('./archviz/ws5_hud.js'), import('./archviz/ws5_camadas.js'), prepararWs1(), carregarWs4(),
+      const [{ montarHUD }, { criarCamadas }, casasWs1, modulosWs4, modulosWs6] = await Promise.all([
+        import('./archviz/ws5_hud.js'), import('./archviz/ws5_camadas.js'), prepararWs1(), carregarWs4(), carregarWs6(),
       ]);
       if (encerrado) return;
       const ligarHud = () => {
         camadas = criarCamadas({ casas3d, dadosCasas: dados, divisa });
         atualizarCamadas();
         montarInterface(montarHUD, { projetarPonto });
+        ligarWs6(modulosWs6);
       };
       if (!usarTexturas) {
         app.archviz = { pacote: 'completo', qualidade: qualidadePbr };
@@ -826,7 +894,8 @@ async function iniciar3D() {
           !falhas.length ? 'pronto' : Object.keys(mapas).length ? 'parcial' : 'falhou';
         Object.assign(app.texturas, { estado, mapas, falhas });
         desenharDebug?.();
-        pedir();
+        // Consolida o redesenho do PBR para não recompilar a cena a cada material recebido.
+        if (estado !== 'carregando') pedir();
       };
       catalogo.aoMudar = atualizar;
       atualizar();
@@ -924,7 +993,8 @@ const CAMPO = 42, CAMPO_TOUR_RETRATO = 74, CAMPO_ANDAR = 62;
 function ajustarCampo() {
   if (!v3) return;
   const retrato = matchMedia('(orientation: portrait)').matches;
-  v3.camera.fov = estado.andar ? (retrato ? CAMPO_TOUR_RETRATO : CAMPO_ANDAR) : estado.tour && retrato ? CAMPO_TOUR_RETRATO : CAMPO;
+  const visita = estado.tour || navegacaoPlanta?.destino;
+  v3.camera.fov = estado.andar ? (retrato ? CAMPO_TOUR_RETRATO : CAMPO_ANDAR) : visita && retrato ? CAMPO_TOUR_RETRATO : CAMPO;
   v3.camera.updateProjectionMatrix();
   v3.pedir();
 }
@@ -933,6 +1003,7 @@ function aplicarVisibilidade() {
   v3.renderer.shadowMap.needsUpdate = true;
   const sel = new Set(selecionadas().map((c) => c.lote));
   for (const c of dados) v3.casas3d[c.lote].visible = sel.has(c.lote);
+  app.archviz?.ws4?.entorno.definirLotesVisiveis(sel);
   v3.pedir();
 }
 
@@ -992,11 +1063,12 @@ function definirTelhado(on) {
 // T9 (G4): vista elevada ao longo da divisa, da rua para o fundo, com o paredao da divisa (V27/11: sem calha central) e a calha frontal identificados
 function vistaCalhas() {
   if (!v3) return;
+  navegacaoPlanta?.parar();
   pararTour();
   pararCaminhar();
   if (camadas && estado.modo === 'engenharia') definirCamada('cobertura', true);
   else definirTelhado(true);
-  const d = dados[0].dados, pd = d.cobertura.paredao, cf = d.cobertura.calha_frontal;
+  const { paredao: pd, calha_frontal: cf } = selecionadas()[0].dados.cobertura;
   v3.enquadrarCaixa([0, -1.2, 2.0], [22.5, 1.2, 5.2], [1, 0.12], 28, 0.8);
   app.titulo('Vista ao longo da divisa · calhas');
   app.rotular([
@@ -1009,6 +1081,8 @@ function vistaCalhas() {
 function pararTour() {
   if (estado.tour) { estado.tour.parar(); if (v3) app.titulo('Vista geral'); }
   estado.tour = null;
+  restaurarTour?.();
+  restaurarTour = undefined;
   ajustarCampo();
   $('tourBox').hidden = true;
 }
@@ -1020,19 +1094,73 @@ function mostrarEstadoTour(tocando) {
   b.dataset.tocando = tocando ? '1' : '0';
 }
 
+function comecarTourArchviz(ms) {
+  const anterior = { telhado: estado.telhado, cobertura: estado.camadas.cobertura, noite: estado.noite,
+    sol: { ...app.sol } };
+  let estudandoSol = false;
+  const restaurarSol = () => {
+    if (!estudandoSol) return;
+    estudandoSol = false;
+    const { mes, dia, hora } = anterior.sol;
+    app.definirSol(mes, dia, hora);
+    app.definirNoite(anterior.noite);
+  };
+  restaurarTour = () => {
+    restaurarSol();
+    if (camadas) definirCamada('cobertura', anterior.cobertura);
+    definirTelhado(anterior.telhado);
+    app.rotular([]);
+  };
+  const casas = selecionadas();
+  const mapa = minimapa($('minimapa'), casas, acabamentos);
+  const t = ws6.criarTourArchviz({
+    casas, camera: v3.camera, controls: v3.controls, duracao: ms, renderizar: v3.pedir,
+    aoEstado: mostrarEstadoTour,
+    aoMostrar: (p) => {
+      definirTelhado(p.telhado);
+      if (camadas && estado.modo === 'engenharia') definirCamada('cobertura', p.telhado);
+      if (p.id === 'solar') {
+        estudandoSol = true;
+        app.definirNoite(false);
+      } else restaurarSol();
+      const rotulos = p.id === 'cobertura' ? casas.filter((c) => p.lotes.includes(c.lote)).map((c) => {
+        const cf = c.dados.cobertura.calha_frontal;
+        const centro = (cf.y0 + cf.y1) / 2;
+        const ladoExterno = centro < 0 ? Math.min(cf.y0, cf.y1) : Math.max(cf.y0, cf.y1);
+        const y = p.lotes.length === 1 ? centro : centro + (ladoExterno - centro) * 0.7;
+        return { texto: 'Calha · ' + c.lote, ponto: [cf.x, y, cf.z] };
+      }) : [];
+      app.rotular(rotulos);
+      $('tourCasa').textContent = p.lote === 'ambas' ? p.rotuloCasa : p.rotuloCasa + ' · Lote ' + p.lote;
+      $('tourNome').textContent = p.nome;
+      $('tourArea').textContent = p.legenda;
+      app.titulo('Tour · ' + p.nome);
+      mapa(p.cx, p.cy);
+      app.tourNomes.push(p.lote + '|' + p.nome);
+    },
+    aoTerminar: pararTour,
+  });
+  estado.tour = t;
+  $('tourBox').hidden = false;
+  ajustarTamanho();
+  t.iniciar();
+}
+
 function comecarTour() {
   if (!v3) return;
+  navegacaoPlanta?.parar();
   pararTour();
   pararCaminhar();
-  const paradas = montarParadas(selecionadas());
-  const ms = Number(new URLSearchParams(location.search).get('tour_ms')) || 4000;
+  const ms = Number(consulta.get('tour_ms')) || 4000;
   app.tourDuracao = ms;
+  app.tourNomes = [];
   mostrarEstadoTour(true);
+  if (ws6) { comecarTourArchviz(ms); return; }
+  const paradas = montarParadas(selecionadas());
   if (camadas && estado.modo === 'engenharia') definirCamada('cobertura', false);
   else definirTelhado(false);
   const mapa = minimapa($('minimapa'), selecionadas(), acabamentos);
   $('tourBox').hidden = false;
-  app.tourNomes = [];
   estado.tour = iniciarTour({
     camera: v3.camera,
     controls: v3.controls,
@@ -1109,6 +1237,7 @@ const temToque = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 function pararCaminhar() {
   if (!estado.andar) return;
   cancelAnimationFrame(estado.andar.raf);
+  estado.andar.ctl.descartar?.();
   estado.andar = null;
   teclas.clear();
   joy.x = joy.y = 0; joy.id = null;
@@ -1122,20 +1251,32 @@ function pararCaminhar() {
   enquadrar();
 }
 
-function comecarCaminhar() {
-  if (!v3) return;
-  pararTour();
-  pararCaminhar();
-  const { THREE, camera, controls } = v3;
-  const c = selecionadas()[0];
-  const pisos = v3.casas3d[c.lote].getObjectByName('pisos').children.filter((o) => o.name === 'piso');
+function criarLeitorDePiso() {
+  if (!v3) return undefined;
+  const { THREE, casas3d, raiz } = v3;
+  const pisos = Object.fromEntries(Object.entries(casas3d).map(([lote, casa]) =>
+    [lote, casa.getObjectByName('pisos').children.filter((o) => o.name === 'piso')]));
   const raio = new THREE.Raycaster(), baixo = new THREE.Vector3(0, -1, 0), de = new THREE.Vector3();
   raio.far = 3;
-  v3.raiz.updateMatrixWorld(true);
-  const ctl = criarCaminhada({
+  raiz.updateMatrixWorld(true);
+  return (lote, x, y) => {
+    raio.set(de.set(...S(x, y, 1.5)), baixo);
+    return raio.intersectObjects(pisos[lote], false)[0]?.object.userData.nivel ?? null;
+  };
+}
+
+function comecarCaminhar() {
+  if (!v3) return;
+  navegacaoPlanta?.parar();
+  pararTour();
+  pararCaminhar();
+  const { camera, controls, raiz, casas3d, divisa } = v3;
+  const c = selecionadas()[0];
+  const nivel = criarLeitorDePiso();
+  const contexto = {
     dados: c.dados,
     entradaObliqua: c.lote === '03A',
-    nivel: (x, y) => { raio.set(de.set(...S(x, y, 1.5)), baixo); const h = raio.intersectObjects(pisos, false)[0]; return h ? h.object.userData.nivel : null; },
+    nivel: (x, y) => nivel(c.lote, x, y),
     aoMover: (p) => {
       const ci = Math.cos(p.inclina);
       camera.position.set(...S(p.x, p.y, p.z));
@@ -1147,7 +1288,10 @@ function comecarCaminhar() {
       $('andarNome').textContent = rotulo(a.nome);
       $('andarArea').textContent = fmtArea(a.area_total ?? a.area);
     },
-  });
+  };
+  const ctl = ws6 ? ws6.criarCaminhadaArchviz({
+    ...contexto, raiz, malhas: ws6.malhasDeColisao(casas3d[c.lote], divisa),
+  }) : criarCaminhada(contexto);
   controls.enabled = false;
   mostrarTelhado3D(true);
   $('andarCasa').textContent = `${c.rotulo} · Lote ${c.lote}`;
@@ -1187,6 +1331,9 @@ function ligarCaminhar() {
   window.addEventListener('blur', () => teclas.clear());
   // arrastar olha: a cena acompanha o dedo (arrastar para a direita gira a vista para a esquerda)
   let arrasto = null;
+  for (const evento of ['pointerdown', 'wheel', 'keydown']) {
+    tela.addEventListener(evento, () => navegacaoPlanta?.parar(), { capture: true, passive: true });
+  }
   tela.addEventListener('pointerdown', (e) => {
     if (estado.tour) estado.tour.pausar();
     if (!estado.andar) return;
@@ -1228,6 +1375,8 @@ function montarInterface(montarHUD, opcoes = {}) {
   for (const el of [$('selCasa'), document.querySelector('.cabecalho-3d'),
     document.querySelector('.abas'), $('painelSol'), document.querySelector('.ferramentas.zoom'),
     $('ws5-ficha-leve')]) el.remove();
+  liberarFichaLeve?.();
+  liberarFichaLeve = undefined;
 
   const definirSol = (data, hora) => app.definirSol(...data.split('-').map(Number), hora);
   hud = montarHUD(document.querySelector('main'), estado, {
@@ -1240,7 +1389,20 @@ function montarInterface(montarHUD, opcoes = {}) {
     definirDataSolar: (data) => definirSol(data, estado.hora),
     definirHoraSolar: (hora) => definirSol(estado.data, hora),
     aplicarNoite: (ativa) => app.definirNoite(ativa),
-    zoom: (acao) => zoomPlanta[acao].click(),
+    zoom3d: Boolean(v3),
+    zoom: (acao) => {
+      if (estado.aba === 'planta') { zoomPlanta[acao].click(); return; }
+      if (!v3 || estado.tour || estado.andar) return;
+      navegacaoPlanta?.parar();
+      if (acao === 'reset') { enquadrar(); return; }
+      const { camera, controls, pedir } = v3;
+      const direcao = camera.position.clone().sub(controls.target);
+      const distancia = direcao.length() * (acao === 'mais' ? 0.8 : 1.25);
+      direcao.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, distancia)));
+      camera.position.copy(controls.target).add(direcao);
+      controls.update();
+      pedir();
+    },
     definirCamada,
     definirModo: (modo) => {
       estado.modo = modo;
@@ -1262,11 +1424,15 @@ async function main() {
   fichaLeve.addEventListener('toggle', async function preencherFicha() {
     if (!fichaLeve.open) return;
     fichaLeve.removeEventListener('toggle', preencherFicha);
-    const { montarFicha } = await import('./archviz/ws5_ficha.js');
+    const { ajustarFichaLeve, montarFicha } = await import('./archviz/ws5_ficha.js');
     if (!fichaLeve.isConnected) return;
     const secao = document.createElement('section');
     montarFicha(secao, dados, acabamentos);
-    fichaLeve.querySelector('.ws5-ficha-leve-corpo').append(secao);
+    const corpo = fichaLeve.querySelector('.ws5-ficha-leve-corpo');
+    corpo.tabIndex = 0;
+    if (corpo.querySelector('.ws5-download progress:not([hidden])')) corpo.append(secao);
+    else corpo.prepend(secao);
+    liberarFichaLeve = ajustarFichaLeve(corpo);
   });
   redesenhar();
   zoomPlanta = { mais: $('zMais'), menos: $('zMenos'), reset: $('zReset') };
@@ -1295,8 +1461,12 @@ async function main() {
     semWebgl(String(e && e.message));
     if (consulta.get('pacote') === 'completo') {
       try {
-        const { montarHUD } = await import('./archviz/ws5_hud.js');
+        const [{ montarHUD }, modulosWs6] = await Promise.all([
+          import('./archviz/ws5_hud.js'), carregarWs6(),
+        ]);
         montarInterface(montarHUD);
+        app.archviz = { pacote: 'completo' };
+        ligarWs6(modulosWs6);
       } catch {
         fichaLeve.hidden = false;
       }

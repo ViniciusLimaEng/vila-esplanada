@@ -251,6 +251,7 @@ function classificar(cat, o, mat, chaves) {
 
 function receita(cat, chave) {
   if (chave === 'vidro:opaco') return { material: null };
+  if (chave === 'inox:eletrodomestico') return { material: null, metal: 0.48, rug: 0.34 };
   if (chave === 'inox:cuba' && cat.man?.materiais?.Metal011) {
     return { ...cat.superficies.inox, material: 'Metal011' };
   }

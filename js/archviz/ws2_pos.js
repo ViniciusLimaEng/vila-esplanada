@@ -48,6 +48,8 @@ function criarSaida() {
         }
         gl_FragColor = vec4(cor, hdr.a);
         #include <colorspace_fragment>
+        // Ruído monocromático abaixo de um nível de 8 bits, só na saída final.
+        gl_FragColor.rgb += (rand(gl_FragCoord.xy) - 0.5) / 255.0;
       }
     `,
     depthTest: false,
@@ -247,6 +249,13 @@ export function criarPosArchviz({ renderer, scene, camera, ambiente, qualidade =
         // O vidro sem escrita de profundidade preserva o depth do objeto atrás.
         transparencyAware: false,
       });
+      // Em meia resolução, o N8AO inicializa o AO do céu com zero quando depth == 1.
+      // Trate a ausência de geometria como não ocluída, inclusive quando a névoa é fraca.
+      const composicaoAO = ao.effectCompositerQuad.material;
+      composicaoAO.fragmentShader = composicaoAO.fragmentShader.replace(
+        'float finalAo = pow(texel.r, intensity);',
+        'float finalAo = depth == 1.0 ? 1.0 : pow(texel.r, intensity);',
+      );
       ao.autoDetectTransparency = false;
       const bloom = new EffectPass(camera, new BloomEffect({
         blendFunction: BlendFunction.ADD, mipmapBlur: true, levels: 5,
@@ -260,7 +269,7 @@ export function criarPosArchviz({ renderer, scene, camera, ambiente, qualidade =
       smaa.enabled = false;
       efeitoSmaa.addEventListener('load', function pronto() {
         efeitoSmaa.removeEventListener('load', pronto);
-        if (encerrada || !cadeia) liberarTexturasSmaa(efeitoSmaa);
+        if (cadeia?.efeitoSmaa !== efeitoSmaa) liberarTexturasSmaa(efeitoSmaa);
         else {
           smaa.enabled = true;
           renderer.domElement.dispatchEvent(new Event('archviz-ws2-pronto'));
@@ -303,11 +312,16 @@ export function criarPosArchviz({ renderer, scene, camera, ambiente, qualidade =
     ajustarCadeia();
   }
 
+  function liberarComposicao() {
+    const anterior = cadeia;
+    cadeia = null;
+    if (anterior) liberarCadeia(anterior);
+  }
+
   function descartar() {
     if (encerrada) return;
     encerrada = true;
-    if (cadeia) liberarCadeia(cadeia);
-    cadeia = null;
+    liberarComposicao();
     for (const { plano } of contatos.values()) plano.removeFromParent();
     for (const cap of tampas.values()) {
       cap.removeFromParent();
@@ -421,6 +435,7 @@ export function criarPosArchviz({ renderer, scene, camera, ambiente, qualidade =
       }
       return true;
     },
+    liberarComposicao,
     descartar,
   };
 }

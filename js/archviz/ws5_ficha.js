@@ -67,3 +67,26 @@ export function montarFicha(gaveta, dadosCasas, acabamentos) {
   return { secoes, marcadores };
 }
 
+
+// O painel leve começa após o cabeçalho e termina antes dos controles da vista.
+export function ajustarFichaLeve(corpo) {
+  const cabecalho = corpo.closest('header');
+  const quadro = document.getElementById('quadro3d');
+  const planta = document.getElementById('svgPlanta');
+  const sol = document.getElementById('painelSol');
+  const joy = document.getElementById('joy');
+  const ajustar = () => {
+    const topo = cabecalho.getBoundingClientRect().bottom + 6;
+    const fim = Math.min(...[quadro, planta, sol, joy].flatMap((el) => {
+      const { top, bottom, height } = el.getBoundingClientRect();
+      if (!height) return [];
+      return el === sol || el === joy ? [top] : [bottom];
+    }), document.documentElement.clientHeight);
+    corpo.style.setProperty('--ws5-ficha-topo', `${topo}px`);
+    corpo.style.setProperty('--ws5-ficha-altura', `${Math.max(0, fim - topo - 6)}px`);
+  };
+  const observar = new ResizeObserver(ajustar);
+  for (const el of [cabecalho, quadro, planta, sol, joy]) observar.observe(el);
+  ajustar();
+  return () => observar.disconnect();
+}

@@ -1,27 +1,33 @@
 // Bytes dos arquivos publicados. Atualize esta tabela ao alterar um artefato do pacote.
 const MODULOS = [
-  ['css/archviz_ws5.css', 8972],
+  ['js/archviz/ws6_caminhar.js', 4807],
+  ['js/archviz/ws6_geometria.js', 2638],
+  ['js/archviz/ws6_planta.js', 9731],
+  ['js/archviz/ws6_tour.js', 5997],
+  ['vendor/three-mesh-bvh/LICENSE', 1072],
+  ['vendor/three-mesh-bvh/three-mesh-bvh.module.js', 200495],
+  ['css/archviz_ws5.css', 10641],
   ['js/archviz/ws1_base.js', 7902],
-  ['js/archviz/ws1_decoracao.js', 9033],
+  ['js/archviz/ws1_decoracao.js', 9662],
   ['js/archviz/ws1_guarnicoes.js', 6782],
-  ['js/archviz/ws1_moveis.js', 21874],
+  ['js/archviz/ws1_moveis.js', 21896],
   ['js/archviz/ws4_comum.js', 4395],
-  ['js/archviz/ws4_entorno.js', 30060],
+  ['js/archviz/ws4_entorno.js', 37119],
   ['js/archviz/ws4_noite.js', 12848],
   ['js/archviz/ws5_camadas.js', 8418],
-  ['js/archviz/ws5_ficha.js', 2429],
-  ['js/archviz/ws5_hud.js', 13609],
-  ['js/archviz/ws5_rede.js', 5730],
+  ['js/archviz/ws5_ficha.js', 3507],
+  ['js/archviz/ws5_hud.js', 14635],
+  ['js/archviz/ws5_rede.js', 5867],
 ];
 const POS = [
-  ['js/archviz/ws2_pos.js', 15682],
+  ['js/archviz/ws2_pos.js', 16434],
   ['vendor/n8ao/N8AO.js', 195575],
   ['vendor/postprocessing/index.js', 618113],
 ];
 
 const PBR = [
   ['js/archviz/ws3_acabamentos.js', 3914],
-  ['js/archviz/ws3_resolver.js', 16253],
+  ['js/archviz/ws3_resolver.js', 16345],
   ['tex/anti_skid_tiles_ao.jpg', 541454],
   ['tex/anti_skid_tiles_cor.jpg', 475253],
   ['tex/anti_skid_tiles_normal.jpg', 626196],

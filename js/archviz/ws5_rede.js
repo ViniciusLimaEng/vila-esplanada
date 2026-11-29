@@ -81,19 +81,23 @@ export async function baixarArquivosPacote({ arquivos, progresso, signal, consum
   let recebidos = 0;
   progresso({ recebidos, total });
   for (const { url, bytes } of arquivos) {
-    const resposta = await fetch(url, { cache: 'force-cache', signal });
-    if (!resposta.ok) throw new Error(`Falha no download do pacote (HTTP ${resposta.status}).`);
-    let doArquivo = 0;
-    const corpo = resposta.body?.pipeThrough(new TransformStream({
-      transform(bloco, controller) {
-        doArquivo += bloco.byteLength;
-        progresso({ recebidos: recebidos + Math.min(doArquivo, bytes), total });
-        controller.enqueue(bloco);
-      },
-    }));
-    const lida = corpo ? new Response(corpo, { headers: resposta.headers }) : resposta;
-    await consumir(url, lida, descartarCorpo);
-    if (corpo && doArquivo !== bytes) throw new Error('O manifesto do pacote está desatualizado.');
+    for (const cache of ['force-cache', 'reload']) {
+      const resposta = await fetch(url, { cache, signal });
+      if (!resposta.ok) throw new Error(`Falha no download do pacote (HTTP ${resposta.status}).`);
+      let doArquivo = 0;
+      const corpo = resposta.body?.pipeThrough(new TransformStream({
+        transform(bloco, controller) {
+          doArquivo += bloco.byteLength;
+          progresso({ recebidos: recebidos + Math.min(doArquivo, bytes), total });
+          controller.enqueue(bloco);
+        },
+      }));
+      const lida = corpo ? new Response(corpo, { headers: resposta.headers }) : resposta;
+      await consumir(url, lida, descartarCorpo);
+      if (doArquivo === bytes) break;
+      if (cache === 'reload') throw new Error('O manifesto do pacote está desatualizado.');
+      progresso({ recebidos, total });
+    }
     recebidos += bytes;
     progresso({ recebidos, total });
   }

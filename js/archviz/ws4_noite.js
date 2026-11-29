@@ -208,7 +208,7 @@ export function criarNoiteArchviz({ raiz, casas, casas3d, roofZ = () => 99, qual
     for (const k of Object.keys(mats)) mats[k].color.copy(apagado[k]).lerp(aceso[k], n);
     for (const l of luzesGaragem) l.intensity = FORCA_GARAGEM * n;
     for (const l of pendentes) l.intensity = 3.2 * n;
-    for (const l of portoes) l.intensity = 42 * n;
+    for (const l of portoes) l.intensity = 50 * n;
     for (const l of arandelasFrente) l.intensity = 8 * n;
     for (const l of luzesMuro) l.intensity = 10 * n;
     for (const l of luzesSeguidoras) l.intensity = FORCA_SEGUIDORA * n;

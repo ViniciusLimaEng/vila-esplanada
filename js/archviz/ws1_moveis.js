@@ -135,8 +135,10 @@ const PECAS = {
     const { M } = c;
     c.rb(g, M.preto, W - 0.06, D - 0.06, 0.05, 0, 0, 0, 0.005);
     c.rb(g, M.branco, W, D - 0.02, 1.76, 0, -0.01, 0.04, 0.02, true);
-    c.rb(g, M.inox, W - 0.01, 0.025, 1.07, 0, D / 2 - 0.0105, 0.05, 0.012); // porta de baixo
-    c.rb(g, M.inox, W - 0.01, 0.025, 0.63, 0, D / 2 - 0.0105, 1.15, 0.012); // porta do freezer
+    for (const [z, h] of [[0.05, 1.07], [1.15, 0.63]]) {
+      const porta = c.rb(g, M.inox, W - 0.01, 0.025, h, 0, D / 2 - 0.0105, z, 0.012);
+      porta.userData.varianteSuperficie = 'eletrodomestico';
+    }
     for (const [z, h] of [[0.72, 0.36], [1.2, 0.34]]) c.rb(g, M.inox, 0.022, 0.026, h, W / 2 - 0.07, D / 2 + 0.013, z, 0.008);
   },
   fogao(c, g, W, D, ex) {
