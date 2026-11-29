@@ -6,31 +6,27 @@ import { criarNoite } from './noite.js';
 import { luzDia, luzNoite, luzNoturnaLocal } from './luz-r04.js';
 import { carregarSAO, criarPos, vigiarQuadros } from './pos-r04.js';
 import { PALETAS, criarAcabamentos } from './paletas.js';
-import { pacoteCompleto } from './archviz/ws5_rede.js';
+import { baixarArquivosPacote, montarBaixarDepois, pacoteCompleto } from './archviz/ws5_rede.js';
+import { manifestoCompleto } from './archviz/ws5_manifesto.js';
 
 const CASAS = [
   { lote: '03', rotulo: 'Casa 1', sub: 'Lote 03', chave: '1' },
   { lote: '03A', rotulo: 'Casa 2', sub: 'Lote 03A', chave: '2' },
 ];
 const $ = (id) => document.getElementById(id);
-// Transferência adicional do pacote, com a variante Tiles105 da qualidade escolhida.
-const BYTES_WS1 = 45_045, BYTES_WS2 = 835_948;
-const BYTES_WS3 = { alta: 22_704_606, leve: 20_623_373 };
-async function escolherPacote(consulta, qualidade) {
-  const pedido = consulta.get('pacote');
-  if (pedido === 'completo' || pedido === 'leve') return pedido === 'completo';
-  const conexao = navigator.connection;
-  const desktop = innerWidth > 900 && matchMedia('(pointer:fine)').matches;
-  if (desktop && !conexao?.saveData && conexao?.type === undefined) return true;
-  return pacoteCompleto({ totalBytes: BYTES_WS3[qualidade] + BYTES_WS1 + BYTES_WS2 });
-}
-
+const consulta = new URLSearchParams(location.search);
+const HDR_PACOTE = 'tex/ceu_r04_2k.hdr';
 const REFLEXO_NOITE = 0.02; // a noite o ceu quase nao reflete nos materiais lisos
-const estado = { casa: 'ambas', aba: '3d', telhado: true, tour: null, andar: null };
+const estado = {
+  casa: 'ambas', lote: 'ambas', aba: '3d', modo: 'arquitetura',
+  camadas: { cobertura: false, hidro: false, estrutural: false, eletrico: false },
+  telhado: true, noite: false, data: '09-23', hora: 10, tem3d: false, tour: null, andar: null,
+};
 const app = (window.__app = { estado, tourNomes: [], renderizou: false, tem3d: false, grupos: {} });
 let dados = [];
 let acabamentos = null;
 let parametros = null;
+let hud, camadas, zoomPlanta;
 let v3 = null; // { THREE, renderer, scene, camera, controls, casas3d, pedir }
 
 const selecionadas = () => dados.filter((c) => estado.casa === 'ambas' || c.chave === estado.casa);
@@ -45,16 +41,19 @@ function redesenhar() {
 // ------------------------------------------------------------------ abas e selecao
 function mostrarAba(aba) {
   if (aba !== '3d') { pararTour(); pararCaminhar(); }
+  if (hud && !estado.tem3d) aba = 'planta';
   estado.aba = aba;
   document.body.dataset.aba = aba;
   $('vista3d').hidden = aba !== '3d';
   $('vistaPlanta').hidden = aba !== 'planta';
   for (const b of document.querySelectorAll('.abas button')) b.setAttribute('aria-selected', String(b.dataset.aba === aba));
   if (aba === '3d' && v3) { ajustarTamanho(); v3.pedir(); }
+  hud?.atualizar();
 }
 
 function escolherCasa(chave) {
   estado.casa = chave;
+  estado.lote = CASAS.find(c => c.chave === chave)?.lote ?? 'ambas';
   for (const b of document.querySelectorAll('#selCasa button')) {
     const on = b.dataset.casa === chave;
     b.classList.toggle('ativo', on);
@@ -64,6 +63,7 @@ function escolherCasa(chave) {
   pararCaminhar();
   redesenhar();
   if (v3) { aplicarVisibilidade(); enquadrar(); }
+  hud?.atualizar();
 }
 
 // ------------------------------------------------------------------ 3D
@@ -75,7 +75,7 @@ function webglDisponivel() {
 }
 
 function semWebgl(motivo) {
-  app.tem3d = false;
+  app.tem3d = estado.tem3d = false;
   app.motivo3d = motivo;
   $('aviso3d').hidden = false;
   document.body.dataset.sem3d = '1';
@@ -167,8 +167,7 @@ async function iniciar3D() {
   avisoComposicao.hidden = true;
   canvas.after(avisoComposicao);
   let pos = null, ws2 = null, iniciandoPos = false, fimPos = null;
-  let falhouWs2 = false, encerrado = false, gesto = false;
-  const consulta = new URLSearchParams(location.search);
+  let falhouWs2 = false, ws2Transferido = false, encerrado = false, gesto = false;
   const suportaComposicao = () => renderer.capabilities.isWebGL2 &&
     renderer.extensions.has('EXT_color_buffer_float');
   const perfilPos = () => innerWidth <= 900 || matchMedia('(pointer:coarse)').matches ? 'leve' : 'alta';
@@ -179,7 +178,7 @@ async function iniciar3D() {
     : estado.aba !== '3d' ? 'planta' : paletaMudando() ? 'paleta' : null;
   const motivoPausa = () => ocupado() || (gesto ? 'gesto' : null)
     || (app.texturas?.estado === 'carregando' ? 'upload' : null);
-  const querWs2 = () => app.archviz?.ws1 && !falhouWs2;
+  const querWs2 = () => app.archviz?.ws1 && ws2Transferido && !falhouWs2;
   const registrarApoiosPos = (grupo) => {
     if (!ws2) return;
     ws2.adicionar([grupo]);
@@ -257,12 +256,17 @@ async function iniciar3D() {
     ws2.redimensionar(w, h);
     return true;
   };
-  const observadorTamanho = new ResizeObserver(() => { ajustarTamanho(); pedir(); });
+  const observadorTamanho = new ResizeObserver(() => { ajustarTamanho(); hud?.atualizarPontos(); pedir(); });
   observadorTamanho.observe($('quadro3d'));
   window.addEventListener('pagehide', (evento) => {
     if (evento.persisted || encerrado) return;
     encerrado = true;
     observadorTamanho.disconnect();
+    hud?.descartar();
+    hud = undefined;
+    camadas?.descartar();
+    camadas = undefined;
+    mostrarTelhado3D(estado.telhado);
     descartarWs2();
     app.archviz?.ws4?.noite.descartar();
     app.archviz?.ws4?.entorno.descartar();
@@ -331,6 +335,7 @@ async function iniciar3D() {
     diagnostico.ativo = ativo;
     diagnostico.motivo = ws2 && !ws2.disponivel ? 'indisponivel' : fimPos || (posPedido ? pausa : 'manual');
     atualizarRotulos();
+    hud?.atualizarPontos();
     app.renderizou = true;
   };
   // T9: projecao em tela, camera, rotulos sobre pontos 3D, titulo da vista e enquadramento de caixas
@@ -346,10 +351,20 @@ async function iniciar3D() {
   };
   const projetar = (x, y, z) => {
     camera.updateMatrixWorld(true);
-    const v = new THREE.Vector3(x, z, -y).project(camera);
+    const v = raiz.localToWorld(new THREE.Vector3(x, y, z)).project(camera);
     return { x: v.x, y: v.y, dentro: v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
   };
   app.projetar = projetar;
+  const projetarPonto = (ponto) => {
+    const p = projetar(...ponto);
+    const quadro = $('quadro3d').getBoundingClientRect();
+    const main = document.querySelector('main').getBoundingClientRect();
+    return {
+      x: quadro.left - main.left + (p.x + 1) * quadro.width / 2,
+      y: quadro.top - main.top + (1 - p.y) * quadro.height / 2,
+      oculto: !p.dentro,
+    };
+  };
   app.fov = () => camera.fov;
   app.camera = () => ({ pos: [camera.position.x, -camera.position.z, camera.position.y], alvo: [controls.target.x, -controls.target.z, controls.target.y] });
   app.titulo = (txt) => { $('tituloVista').textContent = txt; };
@@ -468,11 +483,15 @@ async function iniciar3D() {
     c3.acenderArandelas(casasLista(), p.el < 12);
     if (app.noite) aplicarNoite();
     const hh = Math.floor(hora), mm = Math.round((hora - hh) * 60);
-    $('solInfo').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · altura ${Math.round(p.el)}° · azimute ${Math.round(p.az)}°`;
+    estado.solInfo = app.noite ? 'Noite · luzes acesas' : `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · altura ${Math.round(p.el)}° · azimute ${Math.round(p.az)}°`;
     const val = `${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-    if ($('solData').value !== val) $('solData').value = val;
-    if (Number($('solHora').value) !== hora) $('solHora').value = String(hora);
-    if (app.noite) $('solInfo').textContent = 'Noite · luzes acesas';
+    Object.assign(estado, { data: val, hora });
+    if (hud) hud.atualizar();
+    else {
+      $('solData').value = val;
+      $('solHora').value = String(hora);
+      $('solInfo').textContent = estado.solInfo;
+    }
     pedir();
   };
   // R03: noite = ceu escuro, sol apagado e os pontos de luz quente das luminarias (noite.js); de dia nada disso existe
@@ -510,12 +529,14 @@ async function iniciar3D() {
   }
   app.noite = false;
   app.definirNoite = (on) => {
-    app.noite = !!on;
+    app.noite = estado.noite = !!on;
     luzNoite.value = Number(app.noite);
     noite.definir(app.noite);
     app.archviz?.ws4?.noite.definir(app.noite);
-    if ($('solNoite').checked !== app.noite) $('solNoite').checked = app.noite;
-    $('solData').disabled = $('solHora').disabled = app.noite;
+    if (!hud) {
+      $('solNoite').checked = app.noite;
+      $('solData').disabled = $('solHora').disabled = app.noite;
+    }
     if (app.texturas && app.texturas.reflexo) app.texturas.reflexo(app.noite ? REFLEXO_NOITE : app.texturas.reflexo_dia);
     if (!app.noite) { sol.visible = true; hemi.color.set(HEMI_DIA[0]); hemi.groundColor.set(HEMI_DIA[1]); }
     app.definirSol(app.sol.mes, app.sol.dia, app.sol.hora);
@@ -564,9 +585,17 @@ async function iniciar3D() {
   for (const p of PALETAS) selAcab.add(new Option(`${p.nome} (${p.proposta ? 'proposta' : 'aprovada'})`, p.id));
   let tNome = 0;
   app.definirAcabamento = (id, ms) => {
-    const p = obterAcabamentos().definir(id, ms);
+    camadas?.suspenderGhost();
+    let p;
+    try {
+      p = obterAcabamentos().definir(id, ms);
+    } finally {
+      if (camadas) atualizarCamadas();
+    }
     if (!p) return null;
-    selAcab.value = p.id;
+    estado.acabamento = p.id;
+    if (hud) hud.atualizar();
+    else selAcab.value = p.id;
     const el = $('nomeOpcao');
     el.textContent = `Acabamento: ${p.nome}`;
     el.hidden = false;
@@ -581,9 +610,8 @@ async function iniciar3D() {
     })) };
   };
   selAcab.addEventListener('change', () => app.definirAcabamento(selAcab.value));
-  if (new URLSearchParams(location.search).has('limpo')) document.body.classList.add('limpo');
   app.definirSol(9, 23, 10);
-  if (consulta.get('pacote') === 'leve' || consulta.get('tex') === '0') obterAcabamentos();
+  obterAcabamentos();
   requestAnimationFrame(laco);
   const qualidadePbr = perfilPos();
   const prepararWs1 = async () => {
@@ -667,8 +695,9 @@ async function iniciar3D() {
 
   // Primeiro quadro chapado. Cada conjunto completo entra entre quadros, com a camera parada.
   app.texturas = { estado: 'desligado', mapas: {}, falhas: [] };
-  if (consulta.get('tex') !== '0') {
-    app.texturas.estado = 'carregando';
+  const usarTexturas = consulta.get('tex') !== '0';
+  {
+    if (usarTexturas) app.texturas.estado = 'carregando';
     const cameraParada = () => new Promise((ok) => {
       const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
       let observou = false;
@@ -688,7 +717,11 @@ async function iniciar3D() {
       };
       requestAnimationFrame(ver);
     });
-    const carregarLeve = () => import('./texturas.js')
+    let texturasLeves;
+    const carregarLeve = () => {
+      app.archviz = { pacote: 'leve' };
+      if (!usarTexturas) return;
+      return texturasLeves ??= import('./texturas.js')
       .then((m) => m.carregarTexturas({ THREE, renderer, scene, raiz, mats: c3.materiais(), matsMoveis: c3.materiaisMoveis(),
         camera, pedir, quando: cameraParada,
         intensidadeReflexo: () => app.noite ? REFLEXO_NOITE : m.REFLEXO_DIA,
@@ -702,27 +735,55 @@ async function iniciar3D() {
         app.texturas.erro = String(e);
         console.warn('texturas indisponiveis: fica a cor chapada');
       });
-    const carregarCompleto = async () => {
-      const [{ carregarAmbiente }, { carregarCatalogoPbr, resolverMateriais }, casasWs1, modulosWs4] = await Promise.all([
-        import('./archviz/ws3_ambiente.js'), import('./archviz/ws3_resolver.js'), prepararWs1(), carregarWs4(),
+    };
+    const carregarCompleto = async (hdr) => {
+      const [{ montarHUD }, { criarCamadas }, casasWs1, modulosWs4] = await Promise.all([
+        import('./archviz/ws5_hud.js'), import('./archviz/ws5_camadas.js'), prepararWs1(), carregarWs4(),
       ]);
-      // O PMREM e a transmissão também usam buffers que exigem o suporte do perfil completo.
-      const suportaHdr = suportaComposicao();
-      const ambiente = suportaHdr ? await carregarAmbiente(renderer) : null;
+      if (encerrado) return;
+      const ligarHud = () => {
+        camadas = criarCamadas({ casas3d, dadosCasas: dados, divisa });
+        atualizarCamadas();
+        montarInterface(montarHUD, { projetarPonto });
+      };
+      if (!usarTexturas) {
+        app.archviz = { pacote: 'completo', qualidade: qualidadePbr };
+        for (const casa of casasWs1) casa.removerAntigos();
+        instalarWs1(casasWs1);
+        instalarWs4(modulosWs4);
+        ligarHud();
+        return;
+      }
+      const { carregarCatalogoPbr, resolverMateriais } = await import('./archviz/ws3_resolver.js');
+      // O FileLoader do Three consome o HDR já transferido, com a mesma URL do WS3.
+      let ambiente = null;
+      if (hdr) {
+        const { carregarAmbiente } = await import('./archviz/ws3_ambiente.js');
+        const url = new URL('../' + HDR_PACOTE, import.meta.url).href;
+        const cache = THREE.Cache;
+        const ativo = cache.enabled;
+        cache.enabled = true;
+        cache.add(url, hdr);
+        try {
+          ambiente = await carregarAmbiente(renderer);
+        } finally {
+          cache.remove(url);
+          cache.enabled = ativo;
+        }
+      }
       const catalogo = await carregarCatalogoPbr({
         renderer, fontes: { c: mats, m: matsMoveis }, qualidade: qualidadePbr,
-        vidroModo: suportaHdr ? 'transmissao' : 'legado',
+        vidroModo: ambiente ? 'transmissao' : 'legado',
+        buscar: (url) => fetch(url, { cache: 'force-cache' }),
       });
+      if (!catalogo.man || encerrado) {
+        ambiente?.descartar();
+        if (encerrado) return;
+        throw new Error('Catálogo do pacote completo indisponível.');
+      }
       app.archviz = { pacote: 'completo', qualidade: qualidadePbr, catalogo };
       // Retira os grupos legados sem dar dispose: chuveiros podem compartilhar geometria.
       for (const casa of casasWs1) casa.removerAntigos();
-      if (!catalogo.man) {
-        instalarWs1(casasWs1);
-        ambiente?.descartar();
-        instalarWs4(modulosWs4);
-        Object.assign(app.texturas, { estado: 'falhou', falhas: catalogo.falhas });
-        return;
-      }
       app.archviz.ambiente = ambiente;
       scene.environment = ambiente?.env ?? null;
       try {
@@ -749,6 +810,7 @@ async function iniciar3D() {
         pedir();
       };
       Object.assign(app.texturas, { reflexo, reflexo_dia: reflexoDia, com_reflexo: refletivos.size });
+      ligarHud();
       reflexo(app.noite ? REFLEXO_NOITE : reflexoDia);
 
       let desenharDebug;
@@ -775,36 +837,72 @@ async function iniciar3D() {
         }).catch((erro) => { app.archviz.erroDebug = String(erro); });
       }
     };
-    const carregar = async () => {
-      try {
-        if (await escolherPacote(consulta, qualidadePbr)) {
-          await carregarCompleto();
-          return;
+    const pedido = consulta.get('pacote');
+    const manifesto = manifestoCompleto(qualidadePbr, {
+      texturas: usarTexturas, ambiente: suportaComposicao(), debug: consulta.get('debugMaterials') === '1',
+    });
+    app.manifestoPacote = manifesto;
+    const { arquivos, totalBytes } = manifesto;
+    const arquivosBase = arquivos.filter(arquivo => !arquivo.pos);
+    const arquivosPos = arquivos.filter(arquivo => arquivo.pos);
+    const bytesBase = arquivosBase.reduce((total, arquivo) => total + arquivo.bytes, 0);
+    const oferta = $('ws5-ficha-leve');
+    if (pedido === 'leve') oferta.hidden = false;
+    const abortar = new AbortController();
+    window.addEventListener('pagehide', e => { if (!e.persisted) abortar.abort(); });
+    let emCarga, controlesDownload;
+    let baseCompleta = false;
+    const baixarCompleto = ({ progresso }) => {
+      const medir = (anteriores) => ({ recebidos }) => progresso({ recebidos: anteriores + recebidos, total: totalBytes });
+      emCarga ??= (async () => {
+        let estadoTexturas;
+        try {
+          if (!baseCompleta) {
+            let hdr;
+            await baixarArquivosPacote({
+              arquivos: arquivosBase, progresso: medir(0), signal: abortar.signal,
+              consumir: async (url, resposta, drenar) => {
+                if (url === HDR_PACOTE) hdr = await resposta.arrayBuffer();
+                else await drenar(url, resposta);
+              },
+            });
+            await texturasLeves;
+            if (encerrado) return;
+            estadoTexturas = app.texturas.estado;
+            if (usarTexturas) app.texturas.estado = 'carregando';
+            await carregarCompleto(hdr);
+            if (encerrado) return;
+            baseCompleta = true;
+            controlesDownload.moverPara($('ws5-gaveta'));
+          }
+          // A cena e o PBR já podem entrar enquanto os arquivos do pós são transferidos.
+          await baixarArquivosPacote({ arquivos: arquivosPos, progresso: medir(bytesBase), signal: abortar.signal });
+          ws2Transferido = true;
+          delete app.texturas.erroPacote;
+        } catch (erro) {
+          if (!encerrado) {
+            app.texturas.erroPacote = String(erro);
+            if (!baseCompleta) {
+              if (!texturasLeves) void carregarLeve();
+              else if (estadoTexturas) app.texturas.estado = estadoTexturas;
+            }
+          }
+          throw erro;
         }
-      } catch (erro) {
-        app.texturas.erroPacote = String(erro);
-        if (app.archviz?.ws1 || app.archviz?.ambiente) {
-          app.texturas.estado = 'falhou';
-          app.texturas.falhas.push('materiais');
-          pedir();
-          return;
-        }
-      } finally {
-        obterAcabamentos();
-      }
-      app.archviz = { pacote: 'leve' };
-      await carregarLeve();
+      })().finally(() => { emCarga = undefined; });
+      return emCarga;
     };
-    requestAnimationFrame(() => requestAnimationFrame(carregar));
-  } else if (consulta.get('pacote') === 'completo') {
-    Promise.all([prepararWs1(), carregarWs4()]).then(([casasWs1, modulosWs4]) => {
-      app.archviz = { pacote: 'completo', qualidade: qualidadePbr };
-      for (const casa of casasWs1) casa.removerAntigos();
-      instalarWs1(casasWs1);
-      instalarWs4(modulosWs4);
-    }).catch(erro => { app.texturas.erroPacote = String(erro); });
+    const decidir = async () => {
+      const automatico = pedido === 'completo'
+        || (pedido !== 'leve' && await pacoteCompleto({ totalBytes: manifesto.totalBytes }));
+      oferta.hidden = false;
+      controlesDownload = montarBaixarDepois(oferta.querySelector('.ws5-ficha-leve-corpo'), baixarCompleto, { totalBytes, automatico });
+      if (automatico) oferta.open = true;
+      else void carregarLeve();
+    };
+    requestAnimationFrame(() => requestAnimationFrame(decidir));
   }
-  app.tem3d = true;
+  app.tem3d = estado.tem3d = true;
   aplicarVisibilidade();
   enquadrar();
   mostrarTelhado3D(estado.telhado);
@@ -851,7 +949,22 @@ function enquadrar() {
   app.rotular([]);
 }
 
+function atualizarCamadas() {
+  const { renderer, pedir } = v3;
+  camadas.atualizar(estado);
+  v3.telhadoVisivel = estado.modo === 'engenharia' ? estado.camadas.cobertura : estado.telhado;
+  renderer.shadowMap.needsUpdate = true;
+  pedir();
+}
+
+function definirCamada(nome, ativa) {
+  estado.camadas[nome] = ativa;
+  atualizarCamadas();
+  hud.atualizar();
+}
+
 function mostrarTelhado3D(on) {
+  if (camadas) { atualizarCamadas(); return; }
   if (!v3) return;
   const { renderer, c3, casas3d, divisa, pedir } = v3;
   c3.alternarTelhado([...Object.values(casas3d), divisa], on);
@@ -867,9 +980,12 @@ function mostrarTelhado3D(on) {
 
 function definirTelhado(on) {
   estado.telhado = on;
-  const b = $('btnTelhado');
-  b.setAttribute('aria-pressed', String(on));
-  b.textContent = on ? 'Telhado: ligado' : 'Telhado: desligado';
+  if (hud) hud.atualizar();
+  else {
+    const b = $('btnTelhado');
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? 'Telhado: ligado' : 'Telhado: desligado';
+  }
   mostrarTelhado3D(on);
 }
 
@@ -878,7 +994,8 @@ function vistaCalhas() {
   if (!v3) return;
   pararTour();
   pararCaminhar();
-  definirTelhado(true);
+  if (camadas && estado.modo === 'engenharia') definirCamada('cobertura', true);
+  else definirTelhado(true);
   const d = dados[0].dados, pd = d.cobertura.paredao, cf = d.cobertura.calha_frontal;
   v3.enquadrarCaixa([0, -1.2, 2.0], [22.5, 1.2, 5.2], [1, 0.12], 28, 0.8);
   app.titulo('Vista ao longo da divisa · calhas');
@@ -911,7 +1028,8 @@ function comecarTour() {
   const ms = Number(new URLSearchParams(location.search).get('tour_ms')) || 4000;
   app.tourDuracao = ms;
   mostrarEstadoTour(true);
-  definirTelhado(false);
+  if (camadas && estado.modo === 'engenharia') definirCamada('cobertura', false);
+  else definirTelhado(false);
   const mapa = minimapa($('minimapa'), selecionadas(), acabamentos);
   $('tourBox').hidden = false;
   app.tourNomes = [];
@@ -1103,12 +1221,56 @@ function ligarCaminhar() {
 }
 
 // ------------------------------------------------------------------ inicio
+function montarInterface(montarHUD, opcoes = {}) {
+  const cabecalho = document.querySelector('.cabecalho-pagina');
+  cabecalho.classList.add('ws5-cabecalho');
+  cabecalho.append(document.querySelector('.estado-vista'));
+  for (const el of [$('selCasa'), document.querySelector('.cabecalho-3d'),
+    document.querySelector('.abas'), $('painelSol'), document.querySelector('.ferramentas.zoom'),
+    $('ws5-ficha-leve')]) el.remove();
+
+  const definirSol = (data, hora) => app.definirSol(...data.split('-').map(Number), hora);
+  hud = montarHUD(document.querySelector('main'), estado, {
+    dadosCasas: dados, acabamentos,
+    opcoesAcabamentos: PALETAS.map(({ id, nome, proposta }) =>
+      ({ id, nome: nome + (proposta ? ' (proposta)' : ' (aprovada)') })),
+    escolherCasa: (lote) => escolherCasa(CASAS.find(c => c.lote === lote)?.chave ?? 'ambas'),
+    mostrarAba, definirTelhado, vistaCalhas, comecarTour, ligarCaminhar: comecarCaminhar,
+    definirAcabamento: (id) => app.definirAcabamento(id),
+    definirDataSolar: (data) => definirSol(data, estado.hora),
+    definirHoraSolar: (hora) => definirSol(estado.data, hora),
+    aplicarNoite: (ativa) => app.definirNoite(ativa),
+    zoom: (acao) => zoomPlanta[acao].click(),
+    definirCamada,
+    definirModo: (modo) => {
+      estado.modo = modo;
+      atualizarCamadas();
+      hud.atualizar();
+    },
+    mostrarSeloEntorno: Boolean(app.archviz?.ws4),
+    ...opcoes,
+  });
+  if (v3) { ajustarTamanho(); v3.pedir(); }
+}
+
 async function main() {
+  if (consulta.has('limpo')) document.body.classList.add('limpo');
   acabamentos = await (await fetch('data/acabamentos.json')).json();
   parametros = await (await fetch('data/parametros.json')).json();
   dados = await Promise.all(CASAS.map(async (c) => ({ ...c, dados: await (await fetch(`data/casa_${c.lote}.json`)).json() })));
+  const fichaLeve = $('ws5-ficha-leve');
+  fichaLeve.addEventListener('toggle', async function preencherFicha() {
+    if (!fichaLeve.open) return;
+    fichaLeve.removeEventListener('toggle', preencherFicha);
+    const { montarFicha } = await import('./archviz/ws5_ficha.js');
+    if (!fichaLeve.isConnected) return;
+    const secao = document.createElement('section');
+    montarFicha(secao, dados, acabamentos);
+    fichaLeve.querySelector('.ws5-ficha-leve-corpo').append(secao);
+  });
   redesenhar();
-  ativarZoom($('svgPlanta'), { mais: $('zMais'), menos: $('zMenos'), reset: $('zReset') });
+  zoomPlanta = { mais: $('zMais'), menos: $('zMenos'), reset: $('zReset') };
+  ativarZoom($('svgPlanta'), zoomPlanta);
   retrato.addEventListener('change', redesenhar);
   for (const b of document.querySelectorAll('#selCasa button')) b.addEventListener('click', () => escolherCasa(b.dataset.casa));
   for (const b of document.querySelectorAll('.abas button')) b.addEventListener('click', () => mostrarAba(b.dataset.aba));
@@ -1131,6 +1293,14 @@ async function main() {
   } catch (e) {
     console.info('3D indisponivel:', e && e.message);
     semWebgl(String(e && e.message));
+    if (consulta.get('pacote') === 'completo') {
+      try {
+        const { montarHUD } = await import('./archviz/ws5_hud.js');
+        montarInterface(montarHUD);
+      } catch {
+        fichaLeve.hidden = false;
+      }
+    } else fichaLeve.hidden = false;
   }
   document.body.dataset.pronto = '1';
 }

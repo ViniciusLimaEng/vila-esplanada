@@ -91,7 +91,9 @@ export async function baixarArquivosPacote({ arquivos, progresso, signal, consum
         controller.enqueue(bloco);
       },
     }));
-    await consumir(url, corpo ? new Response(corpo, { headers: resposta.headers }) : resposta);
+    const lida = corpo ? new Response(corpo, { headers: resposta.headers }) : resposta;
+    await consumir(url, lida, descartarCorpo);
+    if (corpo && doArquivo !== bytes) throw new Error('O manifesto do pacote está desatualizado.');
     recebidos += bytes;
     progresso({ recebidos, total });
   }
@@ -147,7 +149,7 @@ export function montarBaixarDepois(elemento, iniciar, { totalBytes, automatico =
       status.textContent = 'Pacote completo disponível.';
     } catch {
       botao.textContent = 'Tentar baixar novamente';
-      status.textContent = 'O download falhou. A versão leve continua disponível.';
+      status.textContent = 'O download falhou. A cena continua disponível.';
     } finally {
       ativo = false;
       botao.disabled = concluido;
@@ -155,5 +157,5 @@ export function montarBaixarDepois(elemento, iniciar, { totalBytes, automatico =
     }
   }
   if (automatico) void executar();
-  return { executar, descartar: () => controles.remove() };
+  return { executar, moverPara: (destino) => destino.append(controles), descartar: () => controles.remove() };
 }

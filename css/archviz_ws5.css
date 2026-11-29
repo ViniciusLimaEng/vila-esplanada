@@ -242,3 +242,72 @@
   .ws5-barra button { padding-inline: 5px; }
   .ws5-barra svg { width: 13px; height: 13px; }
 }
+
+/* Integração com as duas vistas e controles de navegação legados. */
+.cabecalho-pagina.ws5-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  background: #fff;
+  border-bottom: 1px solid var(--borda);
+}
+.ws5-cabecalho .topo { display: flex; border: 0; }
+.ws5-cabecalho .estado-vista { min-width: 0; }
+.ws5-cabecalho .titulo-vista { overflow-wrap: anywhere; white-space: normal; }
+.ws5-cabecalho .nome-opcao { white-space: normal; }
+body.limpo :is(.ws5-hud, .cabecalho-pagina.ws5-cabecalho, #ws5-ficha-leve) { display: none; }
+.ws5-cena :is(.tour, .legenda):not([hidden]) {
+  margin-bottom: calc(max(6px, env(safe-area-inset-bottom)) + 54px);
+}
+.ws5-cena .joy { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 204px); }
+.ws5-cena .aviso-composicao { bottom: 66px; }
+#ws5-ficha-leve { z-index: 5; }
+#ws5-ficha-leve summary {
+  color: var(--destaque);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: max-content;
+  font-weight: 600;
+}
+#ws5-ficha-leve summary::before { content: '▸'; margin-right: 4px; }
+#ws5-ficha-leve[open] summary::before { content: '▾'; }
+.ws5-ficha-leve-corpo {
+  position: absolute;
+  z-index: 5;
+  right: 8px;
+  width: min(370px, calc(100% - 16px));
+  max-height: 60dvh;
+  overflow: auto;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px #101c283b;
+}
+.ws5-ficha-leve-corpo table { width: 100%; text-align: left; }
+.ws5-ficha-leve-corpo td { text-align: right; white-space: nowrap; }
+.ws5-ficha-leve-corpo dd { margin: 0 0 8px; }
+@media (max-width: 480px) {
+  #ws5-ficha-leve { grid-area: 1 / 1 / 3; justify-self: end; margin-right: 3px; }
+  #ws5-ficha-leve summary { height: 100%; min-height: 0; padding-top: 19px; font-size: 12px; }
+  body:not([data-sem3d]):has(#ws5-ficha-leve:not([hidden])) .cabecalho-3d .estado-vista {
+    padding-right: 50px;
+  }
+  .ws5-cena .tour { gap: 3px 8px; padding: 4px 8px; }
+  .ws5-cena .tour-nome { font-size: 16px; }
+  .ws5-cena .tour-botoes button { min-height: 44px; padding-inline: 8px; }
+}
+
+.ws5-hud:has(.ws5-legenda:not([hidden])) :is(.ws5-painel, .ws5-gaveta) {
+  max-height: calc(100% - max(6px, env(safe-area-inset-bottom)) - 96px);
+}
+
+@media (max-width: 370px) {
+  .ws5-barra { gap: 2px; padding: 2px; }
+  .ws5-abas { gap: 2px; }
+  .ws5-barra button { gap: 2px; padding-inline: 3px; font-size: .75rem; }
+  .ws5-legenda { padding: 2px 5px; font-size: .75rem; }
+}
