@@ -170,7 +170,9 @@ async function iniciar3D() {
   controls.enableDamping = false;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 2;
-  controls.maxDistance = 70;
+  controls.maxDistance = 55;
+  controls.cursor.set(...S(15.5, 0, 0));
+  controls.maxTargetRadius = 19;
 
   const raiz = new THREE.Group();
   raiz.rotation.x = -Math.PI / 2; // sitio (z para cima) -> three (y para cima), sem espelhar
@@ -198,7 +200,7 @@ async function iniciar3D() {
     if (!o.isMesh) return;
     const vidro = o.material === mats.vidro;
     o.receiveShadow = !vidro;
-    o.castShadow = !vidro;
+    o.castShadow = !vidro && !['lote', 'calcada', 'rua'].includes(o.name);
     if (o.castShadow) nSombra++;
   });
 
@@ -305,7 +307,14 @@ async function iniciar3D() {
     ws2.redimensionar(w, h);
     return true;
   };
-  const observadorTamanho = new ResizeObserver(() => { ajustarTamanho(); hud?.atualizarPontos(); pedir(); });
+  const observadorTamanho = new ResizeObserver(() => {
+    const vista = v3.vistaGeral;
+    if (estado.aba === '3d' && !estado.tour && !estado.andar && !navegacaoPlanta?.destino &&
+        vista?.posicao.equals(camera.position) && vista.alvo.equals(controls.target)) enquadrar();
+    else ajustarTamanho();
+    hud?.atualizarPontos();
+    pedir();
+  });
   observadorTamanho.observe($('quadro3d'));
   window.addEventListener('pagehide', (evento) => {
     if (evento.persisted || encerrado) return;
@@ -721,12 +730,8 @@ async function iniciar3D() {
   const instalarWs4 = ([{ criarEntorno }, { criarNoiteArchviz }]) => {
     if (encerrado) return;
     const qualidade = perfilPos();
-    const base = casas3d[dados[0].lote];
-    const pisosUrbanos = {
-      rua: base.getObjectByName('rua'), calcada: base.getObjectByName('calcada'),
-    };
     const entorno = criarEntorno({
-      dadosCasas: dados, ambiente: app.archviz.ambiente, qualidade, acabamentos, parametros, pisosUrbanos,
+      dadosCasas: dados, ambiente: app.archviz.ambiente, qualidade, acabamentos, parametros,
     });
     // Pintura grafite: a camada de tinta difunde a luz e preserva o contraste das nervuras.
     for (const mat of [mats.portao, mats.portao_nervura]) {
@@ -862,8 +867,7 @@ async function iniciar3D() {
       const resumo = app.archviz.resumo = resolverMateriais(raiz, catalogo);
       mats.vidro.envMap = ambiente?.env ?? null;
       obterAcabamentos();
-      const entorno = instalarWs4(modulosWs4);
-      if (entorno) resolverMateriais(entorno.terreno, catalogo);
+      instalarWs4(modulosWs4);
 
       const reflexoDia = 0.12;
       const vidroEPolidos = new Map([
@@ -1010,12 +1014,48 @@ function aplicarVisibilidade() {
 // site (x,y,z) -> three (x, z, -y)
 const S = (x, y, z) => [x, z, -y];
 
-// T9 (P4): enquadra os lotes selecionados na area visivel (retrato: de frente para a rua, para caber os dois lotes na largura)
+// A vista geral ajusta o alvo e a distância aos volumes da maquete.
 function enquadrar() {
   const sel = selecionadas();
-  const ys = sel.flatMap((c) => c.dados.lote_poly.map((p) => p[1]));
-  const vertical = matchMedia('(orientation: portrait)').matches;
-  v3.enquadrarCaixa([0, Math.min(...ys), -0.1], [22.5, Math.max(...ys), 5.1], vertical ? [1, -0.45] : [0.12, -1], vertical ? 38 : 33, 0.8);
+  const { THREE, camera, controls, casas3d, pedir } = v3;
+  navegacaoPlanta?.parar();
+  ajustarTamanho();
+  const retrato = camera.aspect < 1;
+  const [dx, dy] = retrato ? [1, -0.16] : [0.45, -1];
+  const elevacao = THREE.MathUtils.degToRad(retrato ? 56 : 33);
+  const recuo = new THREE.Vector3(...S(dx, dy, Math.hypot(dx, dy) * Math.tan(elevacao))).normalize();
+  const direita = new THREE.Vector3().crossVectors(camera.up, recuo).normalize();
+  const cima = new THREE.Vector3().crossVectors(recuo, direita);
+  const cantos = [];
+  for (const { lote } of sel) {
+    for (const nome of ['lote', 'rua']) {
+      const { geometry } = casas3d[lote].getObjectByName(nome);
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox;
+      const topo = nome === 'lote' ? 5.1 : max.z;
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, topo]) {
+        cantos.push(new THREE.Vector3(...S(x, y, z)));
+      }
+    }
+  }
+  const centro = new THREE.Box3().setFromPoints(cantos).getCenter(new THREE.Vector3());
+  cantos.forEach(p => p.sub(centro));
+  const meiaAltura = 0.9 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // Em cada eixo, as duas bordas da projeção impõem limites ao deslocamento do alvo.
+  const ajustarEixo = (eixo, abertura) => {
+    const limiteA = Math.max(...cantos.map(p => p.dot(eixo) + abertura * p.dot(recuo)));
+    const limiteB = Math.min(...cantos.map(p => p.dot(eixo) - abertura * p.dot(recuo)));
+    return { alvo: (limiteA + limiteB) / 2, distancia: (limiteA - limiteB) / (2 * abertura) };
+  };
+  const h = ajustarEixo(direita, meiaAltura * camera.aspect);
+  const v = ajustarEixo(cima, meiaAltura);
+  controls.target.copy(centro).addScaledVector(direita, h.alvo).addScaledVector(cima, v.alvo);
+  const distancia = Math.max(h.distancia, v.distancia);
+  controls.maxDistance = Math.max(55, distancia + 4);
+  camera.position.copy(controls.target).addScaledVector(recuo, distancia);
+  controls.update();
+  v3.vistaGeral = { posicao: camera.position.clone(), alvo: controls.target.clone() };
+  pedir();
   app.titulo(sel.length > 1 ? 'Vista geral · Casa 1 e Casa 2' : `Vista geral · ${sel[0].rotulo}`);
   app.rotular([]);
 }

@@ -27,6 +27,7 @@ const LIM_RUFO = 0.04;          // G 26/11 parede acima da telha do lado: leva c
 const CALHA_SERVICO_LARG = 0.20; // calha de encosto U 0,20 (mesma medida indicativa do DETALHE 3 da prancha)
 const TELHA_ESP = 0.02;         // V 26/11-prints: espessura da telha vista por baixo
 // H 26/11: niveis, detalhes e entorno (metros)
+const Z_FUNDO_MAQUETE = -0.43;
 const Z_BASE = -0.03;           // H 26/11 terreno e base das paredes/muros (abaixo do piso mais baixo)
 const Z_FORA = -0.02;           // H 26/11 garagem, A. Servico, area descoberta, quintal e box do W.C.
 const FORA = new Set(['Garagem', 'A. Servico', 'Area descoberta', 'Quintal']);
@@ -198,7 +199,7 @@ function prisma(ac, pts, z0, z1) {
 }
 
 /** Tubo retangular entre dois pontos 3D (metalon). */
-function tubo(ac, a, b, w) {
+function tubo(ac, a, b, w, cantos = [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const L = Math.hypot(...d);
   const t = d.map((v) => v / L);
@@ -209,9 +210,8 @@ function tubo(ac, a, b, w) {
   const cn = Math.hypot(...c) || 1;
   const u = c.map((v) => (v / cn) * w / 2);
   const P = (o, sa, sb) => [o[0] + s[0] * sa + u[0] * sb, o[1] + s[1] * sa + u[1] * sb, o[2] + s[2] * sa + u[2] * sb];
-  const cantos = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-  for (let k = 0; k < 4; k++) {
-    const [s1, b1] = cantos[k], [s2, b2] = cantos[(k + 1) % 4];
+  for (let k = 0; k < cantos.length; k++) {
+    const [s1, b1] = cantos[k], [s2, b2] = cantos[(k + 1) % cantos.length];
     ac.quad(P(a, s1, b1), P(b, s1, b1), P(b, s2, b2), P(a, s2, b2));
   }
 }
@@ -936,9 +936,22 @@ export function construirCasa(d, opts = {}) {
       g.userData = { amb: 'Circulacao' };
       adicionar(g, caixaGeo(ALCAPAO, ALCAPAO, 0.012), M.alcapao, cx, cy, fz - 0.006);
       const e = 0.02;
-      for (const [w, h, dx, dy] of [[ALCAPAO, e, 0, (ALCAPAO - e) / 2], [ALCAPAO, e, 0, -(ALCAPAO - e) / 2], [e, ALCAPAO - 2 * e, (ALCAPAO - e) / 2, 0], [e, ALCAPAO - 2 * e, -(ALCAPAO - e) / 2, 0]]) {
-        adicionar(g, caixaGeo(w, h, 0.004), M.alcapao_moldura, cx + dx, cy + dy, fz - 0.014);
+      const moldura = new Acum();
+      const anel = (r) => [[-r, -r], [r, -r], [r, r], [-r, r]];
+      const fora = anel(ALCAPAO / 2), dentro = anel(ALCAPAO / 2 - e);
+      const ponto = ([x, y], z) => [x, y, z];
+      const z0 = -0.002, z1 = 0.002;
+      for (let i = 0; i < fora.length; i++) {
+        const j = (i + 1) % fora.length;
+        const [a, b, c, d] = [fora[i], fora[j], dentro[j], dentro[i]];
+        moldura.quad(ponto(a, z1), ponto(b, z1), ponto(c, z1), ponto(d, z1));
+        moldura.quad(ponto(d, z0), ponto(c, z0), ponto(b, z0), ponto(a, z0));
+        moldura.quad(ponto(a, z0), ponto(b, z0), ponto(b, z1), ponto(a, z1));
+        moldura.quad(ponto(c, z0), ponto(d, z0), ponto(d, z1), ponto(c, z1));
       }
+      const acabamento = moldura.mesh(M.alcapao_moldura);
+      acabamento.position.set(cx, cy, fz - 0.014);
+      g.add(acabamento);
       sub.forro.add(g);
     }
 
@@ -947,10 +960,11 @@ export function construirCasa(d, opts = {}) {
     const retangulo = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     const urb = (nome, geo, mat, ud) => { const m = geo.mesh(mat); m.name = nome; if (ud) m.userData = ud; sub.urbano.add(m); return m; };
     const aCal = new Acum();
-    prisma(aCal, retangulo(xf, xc, yA, yB), Z_BASE - 0.1, Z_BASE);
+    prisma(aCal, retangulo(xf, xc, yA, yB), Z_FUNDO_MAQUETE, Z_BASE);
     urb('calcada', aCal, M.calcada);
     const aRua = new Acum();
-    prisma(aRua, retangulo(xg, xg + (VIS.rua_largura ?? RUA_L_PAD), yA, s * (6 + (VIS.rua_trecho ?? RUA_TRECHO_PAD))), Z_BASE - 0.4, Z_BASE - GUIA_H); // faixa proporcional (parametros.visual)
+    const margemRua = THREE.MathUtils.clamp(VIS.rua_trecho ?? RUA_TRECHO_PAD, 0, RUA_TRECHO_PAD);
+    prisma(aRua, retangulo(xg, xg + (VIS.rua_largura ?? RUA_L_PAD), yA, s * (6 + margemRua)), Z_FUNDO_MAQUETE, Z_BASE - GUIA_H);
     urb('rua', aRua, M.rua);
     const gate = d.aberturas.filter((a) => a.tipo === 'portao').sort((p, q) => q.largura - p.largura)[0];
     let rl = 0, rh = 0;
@@ -963,12 +977,14 @@ export function construirCasa(d, opts = {}) {
       aR.quad([xc, s * rl, zt], [xr, s * rl, zb], [xr, s * rh, zb], [xc, s * rh, zt]);
       aR.tri([xc, s * rl, zt], [xr, s * rl, zb], [xc, s * rl, zb]);
       aR.tri([xc, s * rh, zt], [xr, s * rh, zb], [xc, s * rh, zb]);
+      // Fecha o corte sob a rampa até a pista, no mesmo nível inferior da maquete.
+      prisma(aR, retangulo(xc, xg, s * rl, s * rh), Z_FUNDO_MAQUETE, zb);
       urb('guia_rebaixada', aR, M.calcada, { id: gate.id });
     }
     for (const [i0, i1] of gate ? [[0, rl], [rh, 6]] : [[0, 6]]) {
       if (i1 - i0 < 0.02) continue;
       const aG = new Acum();
-      prisma(aG, retangulo(xc, xg, s * i0, s * i1), Z_BASE - GUIA_H, Z_BASE);
+      prisma(aG, retangulo(xc, xg, s * i0, s * i1), Z_FUNDO_MAQUETE, Z_BASE);
       urb('guia', aG, M.guia);
     }
     // lixeira: cesto de arame preto (grade de barras finas) sobre um unico poste quadrado de 4 cm cravado na calcada,
@@ -982,7 +998,9 @@ export function construirCasa(d, opts = {}) {
       const pt = (f, u, v) => [xp + v * lerp(LIX_FUNDO[1], LIX_BOCA[1], f) / 2, yc + u * lerp(LIX_FUNDO[0], LIX_BOCA[0], f) / 2, zb + f * LIX_H_CESTO];
       const lin = (n) => Array.from({ length: n }, (_, k) => -1 + (2 * k) / (n - 1));
       const aC = new Acum();
-      const barra = (a, b) => tubo(aC, a, b, 0.006);
+      // Fios de 6 mm: seção triangular mantém a espessura com uma face a menos.
+      const secaoFio = [[1, 0], [-0.5, 0.866], [-0.5, -0.866]];
+      const barra = (a, b) => tubo(aC, a, b, 0.006, secaoFio);
       for (const u of lin(7)) for (const v of [-1, 1]) barra(pt(0, u, v), pt(1, u, v));      // barras verticais das faces longas
       for (const v of lin(5).slice(1, -1)) for (const u of [-1, 1]) barra(pt(0, u, v), pt(1, u, v)); // faces curtas
       for (const f of [0, 0.5, 1]) {                                                         // aros horizontais
@@ -1092,7 +1110,7 @@ export function construirCasa(d, opts = {}) {
 
   // ---- pisos
   const acLote = ac('lote');
-  poligonoPlano(acLote, d.lote_poly, () => Z_BASE);
+  prisma(acLote, d.lote_poly, Z_FUNDO_MAQUETE, Z_BASE);
   detalhes();
 
   // ---- forro de gesso (so no corpo fechado)

@@ -1,5 +1,5 @@
 // ARCHVIZ WS4: paisagismo e entorno. Frame do SITIO (metros, z para cima); o chamador adiciona `grupo` a raiz da cena.
-// Tudo aqui e ilustrativo (vegetacao, piso tatil, vizinhos, rua alem do trecho) e leva o selo "ilustrativo".
+// Paisagismo, piso tatil e sinalizacao da rua da maquete sao ilustrativos.
 // Contrato: criarEntorno({dadosCasas, ambiente, qualidade}) -> {grupo, fog, atualizar({hora, noite, qualidade}), ...}
 // `ambiente` e o objeto do WS3 ({hdr, env, descartar}); este modulo nunca carrega HDR. Sem ambiente, o ceu e um gradiente.
 import * as THREE from 'three';
@@ -10,11 +10,10 @@ import {
 export const SELO = 'ilustrativo';
 const Z_BASE = -0.03, Z_GRAMA = -0.02;          // mesmos niveis de casa3d.js
 const CALCADA_L = 1.5, GUIA_L = 0.15, GUIA_H = 0.15, RUA_L = 7.0, REBAIXO_FOLGA = 0.3;
-const ALCANCE = 240; // as bordas ficam além do plano distante da câmera
-export const DENSIDADE = { alta: 130, leve: 40 }; // tufos por m2 de gramado
+export const DENSIDADE = { alta: 100, leve: 32 }; // tufos por m2 de gramado
 const FRACAO_LEVE = DENSIDADE.leve / DENSIDADE.alta;
 const FOG_DIA = new THREE.Color(0xcfdce8), FOG_NOITE = new THREE.Color(0x142344);
-const DENS_FOG = { alta: 0.009, leve: 0.011 };
+const DENS_FOG = { alta: 0.002, leve: 0.0025 };
 
 const cor = (hex) => new THREE.Color(hex);
 const etiqueta = (o, superficie, extra = {}) => { o.userData = { ...o.userData, superficie, ilustrativo: true, ...extra }; return o; };
@@ -24,7 +23,7 @@ const inerte = (o) => { o.castShadow = false; o.receiveShadow = false; semRaycas
 function geometriaTufo(rnd) {
   const pos = [], col = [], nor = [], idx = [];
   const base = cor(0x1d3a0f), meio = cor(0x3d6b1c), ponta = cor(0x7aa23a);
-  const N = 7;
+  const N = 5;
   for (let i = 0; i < N; i++) {
     const f = rnd() * Math.PI * 2, px = Math.cos(f), py = Math.sin(f);          // largura da folha
     const r = 0.03 * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
@@ -210,7 +209,7 @@ function construirLote({ lote, d, acabamentos, semente, espessuraMuro }) {
     c.setRGB(0.6 + 0.3 * it[3] + 0.12 * it[2], 0.7 + 0.2 * it[2], 0.5 + 0.2 * it[3] * it[2]);
   });
   const matSeixo = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
-  instancias(new THREE.IcosahedronGeometry(1, 1), matSeixo, seixos, 'ws4_seixos', 'concreto', (it, p, s, c) => {
+  instancias(new THREE.IcosahedronGeometry(1, 0), matSeixo, seixos, 'ws4_seixos', 'concreto', (it, p, s, c) => {
     const r = 0.016 + 0.024 * it[2];
     p.set(it[0], it[1], Z_GRAMA + 0.008 + r * 0.35);
     s.set(r, r * (0.7 + 0.4 * it[3]), r * 0.55);
@@ -280,20 +279,14 @@ function construirLote({ lote, d, acabamentos, semente, espessuraMuro }) {
   I(new THREE.BoxGeometry(0.03, 0.5, 0.005), barras, 'ws4_tatil_barras', 0.0025);
   I(new THREE.CylinderGeometry(0.012, 0.018, 0.006, 8).rotateX(Math.PI / 2), pinos, 'ws4_tatil_pinos', 0.003);
 
-  // ---- vizinho lateral recuado do muro de divisa
-  const vizY = sinal * 8.55;
-  const viz = volumeVizinho({ x0: 3.0, x1: 11.5, y0: vizY, y1: vizY + sinal * 5.2, h: 2.7, nome: 'ws4_vizinho_lateral', lote });
-  g.add(viz.grupo);
-
   g.userData.contagem = { tufos: tufos.length, seixos: seixos.length, arbustos: arbustos.length, canteiros: leitos.length };
   g.userData.instancias = todos;
   g.userData.pontos = { tufos, seixos, arbustos };
   g.userData.poligonos = poligonos.map((p) => p.poligono);
-  g.userData.selos = [viz.selo];
   return g;
 }
 
-// ---------------------------------------------------------------- vizinhos, rua, ceu
+// ---------------------------------------------------------------- arvores e ceu
 function criarTronco() {
   const pos = [], cores = [], indices = [];
   const cascaEscura = cor(0x3e3025), cascaClara = cor(0x826951);
@@ -390,7 +383,7 @@ function criarCopa(semente) {
 
 function criarArvore(x, y, semente) {
   const g = new THREE.Group();
-  g.position.set(x, y, -0.05);
+  g.position.set(x, y, Z_GRAMA);
   const geometrias = criarCopa(semente);
   const malha = (geo, nome, side = THREE.FrontSide) => {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side }));
@@ -404,52 +397,6 @@ function criarArvore(x, y, semente) {
   );
   return g;
 }
-function volumeVizinho({ x0, x1, y0, y1, h, nome, lote }) {
-  const g = new THREE.Group();
-  g.name = nome;
-  g.userData = { lote, selo: SELO };
-  const xa = Math.min(x0, x1), ya = Math.min(y0, y1), w = Math.abs(x1 - x0), p = Math.abs(y1 - y0);
-  const parede = new THREE.MeshStandardMaterial({ color: 0xb7b7ac, roughness: 1 });
-  const caixa = new THREE.Mesh(new THREE.BoxGeometry(w, p, h), parede);
-  caixa.name = nome + '_volume';
-  caixa.position.set(xa + w / 2, ya + p / 2, h / 2);
-  etiqueta(inerte(caixa), 'reboco', { lote, tipo: 'vizinho' });
-
-  // Cobertura de quatro águas simples, com cumeeira no eixo maior do volume.
-  const a = w / 2 + 0.12, b = p / 2 + 0.12, altura = 0.65;
-  const vertices = [
-    [-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0],
-    [-Math.max(0, a - b), -Math.max(0, b - a), altura],
-    [Math.max(0, a - b), Math.max(0, b - a), altura],
-  ];
-  const faces = w >= p ? [0, 1, 5, 0, 5, 4, 1, 2, 5, 2, 3, 4, 2, 4, 5, 3, 0, 4]
-    : [0, 1, 4, 1, 2, 5, 1, 5, 4, 2, 3, 5, 3, 0, 4, 3, 4, 5];
-  const cobertura = new THREE.BufferGeometry();
-  cobertura.setAttribute('position', new THREE.Float32BufferAttribute(faces.flatMap(i => vertices[i]), 3));
-  cobertura.computeVertexNormals();
-  const telhado = new THREE.Mesh(cobertura, new THREE.MeshStandardMaterial({ color: 0x777c77, roughness: 1 }));
-  telhado.name = nome + '_telhado';
-  telhado.position.set(caixa.position.x, caixa.position.y, h);
-  etiqueta(inerte(telhado), 'concreto', { lote, tipo: 'vizinho' });
-  g.add(caixa, telhado);
-
-  const ponto = [caixa.position.x, caixa.position.y, h + altura + 0.23];
-  const selo = criarSelo(SELO);
-  if (selo) {
-    selo.scale.set(1.45, 1.45 / 4, 1);
-    selo.position.set(...ponto);
-    g.add(selo);
-  }
-  return { grupo: g, selo: { texto: SELO, tipo: 'vizinho', ponto } };
-}
-
-function laje(x0, x1, y0, y1, zt, zb, mat, nome, superficie) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, zt - zb), mat);
-  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (zt + zb) / 2);
-  m.name = nome;
-  return etiqueta(inerte(m), superficie);
-}
-
 function construirCeu(ambiente) {
   const u = {
     uMapa: { value: ambiente && ambiente.hdr ? ambiente.hdr : null }, uUsa: { value: ambiente && ambiente.hdr ? 1 : 0 },
@@ -503,123 +450,65 @@ function construirCeu(ambiente) {
   return { malha: m, u };
 }
 
-function suavizarHorizonte(mat, grama = false) {
-  const anterior = mat.onBeforeCompile;
-  const chave = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => chave + (grama ? '|ws4-grama-distancia' : '|ws4-horizonte');
-  mat.onBeforeCompile = (shader, renderer) => {
-    anterior.call(mat, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
-      #include <fog_fragment>
-      #ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(116.0, 191.0, vFogDepth));
-      #endif`);
-    if (grama) shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>', `
-      #ifdef USE_FOG
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * 0.65, smoothstep(34.0, 112.0, vFogDepth));
-      #endif
-      #include <alphamap_fragment>`);
-  };
-  mat.needsUpdate = true;
-}
-
 // ---------------------------------------------------------------- API
-export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', acabamentos = null, relogio, parametros = {}, pisosUrbanos = {} } = {}) {
+export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', acabamentos = null, relogio, parametros = {} } = {}) {
   const casas = normalizarCasas(dadosCasas);
   if (!casas.length) throw new Error('criarEntorno: dadosCasas vazio');
   const vis = parametros.visual || {};
-  const calcada = vis.calcada ?? CALCADA_L, ruaL = vis.rua_largura ?? RUA_L, trecho = vis.rua_trecho ?? 3;
+  const ruaL = vis.rua_largura ?? RUA_L;
+  const margem = THREE.MathUtils.clamp(vis.rua_trecho ?? 3, 0, 3);
   const grupo = new THREE.Group();
   grupo.name = 'ws4_entorno';
   grupo.userData = { selo: SELO, selos: [] };
   const todasInst = [];
-  const jardins = new Map();
+  const gruposLote = new Map();
 
-  const pontosLote = casas.flatMap(({ d }) => d.lote_poly);
-  const xf = Math.max(...pontosLote.map((p) => p[0])), yMin = Math.min(...pontosLote.map((p) => p[1])), yMax = Math.max(...pontosLote.map((p) => p[1]));
-  const xc = xf + calcada, xg = xc + GUIA_L, xr = xg + ruaL;
+  const xf = Math.max(...casas.flatMap(({ d }) => d.lote_poly.map((p) => p[0])));
+  const xg = xf + CALCADA_L + GUIA_L;
+  const zRua = Z_BASE - GUIA_H;
+  const geoFaixa = new THREE.PlaneGeometry(0.12, 1);
+  const matFaixa = new THREE.MeshStandardMaterial({ color: 0xe8e2c8, roughness: 0.9, metalness: 0 });
 
-  // lotes: tufos, canteiros, tatil, vizinho lateral
+  // Paisagismo e piso tatil de cada lote.
   casas.forEach(({ lote, d }, i) => {
     const g = construirLote({
       lote, d, acabamentos, espessuraMuro: parametros.muro_espessura ?? 0.15,
       semente: 0x5f3759df + i * 7919 + Number.parseInt(lote, 10),
     });
-    jardins.set(lote, g.getObjectByName('ws4_jardim_' + lote));
+    const jardim = g.getObjectByName('ws4_jardim_' + lote);
+    const lado = d.lote_poly.some(p => p[1] > 0) ? 1 : -1;
+    // Quintal lateral, com a copa toda dentro do lote e longe dos portoes.
+    const arvore = criarArvore(lado > 0 ? 4.5 : 4.0, lado * 4.65, lado > 0 ? 103 : 107);
+    arvore.scale.setScalar(0.8);
+    jardim.add(arvore);
+    // As faixas acompanham a pista da casa selecionada, inclusive no recorte da borda.
+    const largura = Math.max(...d.lote_poly.map(p => Math.abs(p[1]))) + margem;
+    const trechos = [];
+    for (let y = 1.5; y < largura; y += 6) trechos.push([y, Math.min(y + 3, largura)]);
+    const faixas = new THREE.InstancedMesh(geoFaixa, matFaixa, trechos.length);
+    const matriz = new THREE.Matrix4();
+    trechos.forEach(([a, b], i) => faixas.setMatrixAt(i, matriz.makeScale(1, b - a, 1)
+      .setPosition(xg + ruaL / 2, lado * (a + b) / 2, zRua + 0.004)));
+    faixas.instanceMatrix.needsUpdate = true;
+    faixas.name = 'ws4_faixa_central';
+    etiqueta(inerte(faixas), 'plastico', { tipo: 'sinalizacao', lote });
+    g.add(faixas);
+
+    gruposLote.set(lote, g);
     grupo.add(g);
     todasInst.push(...g.userData.instancias);
-    grupo.userData.selos.push(...g.userData.selos);
   });
 
-  // comum: ceu, chao, rua alem do trecho existente, calcada oposta, vizinhos defronte
-  const comum = new THREE.Group();
-  comum.name = 'ws4_entorno_comum';
-  grupo.add(comum);
   const ceu = construirCeu(ambiente);
-  comum.add(ceu.malha);
-  comum.add(criarArvore(xf - 0.7, yMax + 1.25, 103), criarArvore(xf - 3.5, yMin - 1.4, 107));
-  const terreno = new THREE.Group();
-  comum.add(terreno);
-  const matChao = new THREE.MeshStandardMaterial({ color: 0x9caa83, roughness: 1, metalness: 0 });
-  suavizarHorizonte(matChao, true);
-  const matCal = pisosUrbanos.calcada?.material ?? new THREE.MeshStandardMaterial({ color: 0xbdbab2, roughness: 0.95, metalness: 0 });
-  const matGuia = new THREE.MeshStandardMaterial({ color: 0xa8a8a2, roughness: 0.95, metalness: 0 });
-  const matRua = pisosUrbanos.rua?.material ?? new THREE.MeshStandardMaterial({ color: 0x45484c, roughness: 0.95, metalness: 0 });
-  const matFaixa = new THREE.MeshStandardMaterial({ color: 0xe8e2c8, roughness: 0.9, metalness: 0 });
-  for (const mat of [matRua, matCal, matGuia, matFaixa]) suavizarHorizonte(mat);
-  const disco = new THREE.Mesh(new THREE.CircleGeometry(ALCANCE * 1.3, 48), matChao);
-  disco.name = 'ws4_chao';
-  disco.position.set((xf + xr) / 2, 0, -0.46);
-  etiqueta(inerte(disco), 'grama');
-  terreno.add(disco);
-  const zt = Z_BASE - 0.02, zRua = Z_BASE - GUIA_H;
-  terreno.add(
-    // fundo e terrenos laterais (sob os volumes dos vizinhos)
-    laje(-ALCANCE, 0, -ALCANCE, ALCANCE, zt, -0.45, matChao, 'ws4_terreno_fundo', 'grama'),
-    laje(0, xf, yMax, ALCANCE, zt, -0.45, matChao, 'ws4_terreno_lateral', 'grama'),
-    laje(0, xf, -ALCANCE, yMin, zt, -0.45, matChao, 'ws4_terreno_lateral', 'grama'),
-    laje(xr + GUIA_L + calcada, xr + ALCANCE, -ALCANCE, ALCANCE, zt, -0.45, matChao, 'ws4_terreno_oposto', 'grama'),
-  );
-  comum.add(
-    // calcada e meio-fio do mesmo lado seguem ao longo da rua (alem do trecho dos lotes)
-    laje(xf, xc, yMax, ALCANCE, Z_BASE, Z_BASE - 0.1, matCal, 'ws4_calcada_ext', 'concreto'),
-    laje(xf, xc, -ALCANCE, yMin, Z_BASE, Z_BASE - 0.1, matCal, 'ws4_calcada_ext', 'concreto'),
-    laje(xc, xg, yMax, ALCANCE, Z_BASE, zRua - 0.02, matGuia, 'ws4_guia_ext', 'concreto'),
-    laje(xc, xg, -ALCANCE, yMin, Z_BASE, zRua - 0.02, matGuia, 'ws4_guia_ext', 'concreto'),
-    // pista alem do trecho que as casas ja desenham
-    laje(xg, xr, yMax + trecho, ALCANCE, zRua, -0.43, matRua, 'ws4_asfalto_ext', 'asfalto'),
-    laje(xg, xr, -ALCANCE, yMin - trecho, zRua, -0.43, matRua, 'ws4_asfalto_ext', 'asfalto'),
-    // lado oposto: meio-fio e calcada
-    laje(xr, xr + GUIA_L, -ALCANCE, ALCANCE, Z_BASE, zRua - 0.02, matGuia, 'ws4_guia_oposta', 'concreto'),
-    laje(xr + GUIA_L, xr + GUIA_L + calcada, -ALCANCE, ALCANCE, Z_BASE, Z_BASE - 0.1, matCal, 'ws4_calcada_oposta', 'concreto'),
-  );
-  // faixa central tracejada: 3 m de tinta a cada 6 m
-  const faixas = [];
-  for (let y = -ALCANCE + 1; y < ALCANCE - 3; y += 6) faixas.push(y + 1.5);
-  const fm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 3, 0.004), matFaixa, faixas.length);
-  const M4 = new THREE.Matrix4();
-  faixas.forEach((y, i) => fm.setMatrixAt(i, M4.makeTranslation(xg + ruaL / 2, y, zRua + 0.002)));
-  fm.name = 'ws4_faixa_central';
-  fm.frustumCulled = false;
-  etiqueta(inerte(fm), 'plastico', { tipo: 'sinalizacao' });
-  comum.add(fm);
-  // vizinhos do outro lado da rua (volumes neutros)
-  const xv = xr + GUIA_L + calcada + 4.5;
-  const defronte = [[-35, -28, 2.65], [-26, -19, 2.85]].map(([a, b, h]) => volumeVizinho({ x0: xv, x1: xv + 7, y0: a, y1: b, h, nome: 'ws4_vizinho_defronte', lote: null }));
-  defronte.forEach((v) => { comum.add(v.grupo); grupo.userData.selos.push(v.selo); });
-  // O catálogo WS3 gera UV em metros no frame do sítio para os pisos urbanos.
-  for (const m of comum.children) {
-    const base = m.material === matRua ? pisosUrbanos.rua : m.material === matCal ? pisosUrbanos.calcada : null;
-    const metros = base?.userData.ws3?.metros;
-    if (!metros) continue;
-    const { position: pos, normal: nor, uv } = m.geometry.attributes;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + m.position.x, y = pos.getY(i) + m.position.y, z = pos.getZ(i) + m.position.z;
-      const lateral = Math.abs(nor.getX(i)) > 0.5;
-      uv.setXY(i, (lateral ? y : x) / metros, (Math.abs(nor.getZ(i)) > 0.5 ? y : z) / metros);
-    }
+  grupo.add(ceu.malha);
+
+  const ponto = [xg + 0.8, 0, 0.55];
+  const selo = criarSelo(SELO, 0.45);
+  if (selo) {
+    selo.position.set(...ponto);
+    grupo.add(selo);
   }
-  grupo.userData.selos.push({ texto: SELO, tipo: 'entorno', ponto: [xr + 2, 0, 0.5] });
+  grupo.userData.selos.push({ texto: SELO, tipo: 'entorno', ponto });
 
   const fog = new THREE.FogExp2(FOG_DIA.clone(), DENS_FOG[qualidade] ?? DENS_FOG.alta);
   const tr = criarTransicao(0, DURACAO_NOITE, relogio);
@@ -682,9 +571,9 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
   atualizar({ hora: 12, noite: false });
 
   return {
-    grupo, fog, atualizar, terreno, selo: SELO, selos: grupo.userData.selos,
+    grupo, fog, atualizar, selo: SELO, selos: grupo.userData.selos,
     definirLotesVisiveis(lotes) {
-      for (const [lote, jardim] of jardins) jardim.visible = lotes.has(lote);
+      for (const [lote, g] of gruposLote) g.visible = lotes.has(lote);
     },
     definirRotacaoCeu(rad, altura = ceu.u.uAlturaSol.value) {
       ceu.u.uRot.value = rad;
@@ -701,10 +590,8 @@ export function criarEntorno({ dadosCasas, ambiente = null, qualidade = 'alta', 
         o.geometry?.dispose();
         if (o.material) materiais.add(o.material);
       });
-      materiais.delete(pisosUrbanos.rua?.material);
-      materiais.delete(pisosUrbanos.calcada?.material);
       for (const mat of materiais) {
-        if (mat !== matChao) mat.map?.dispose();
+        mat.map?.dispose();
         mat.dispose();
       }
       grupo.removeFromParent();

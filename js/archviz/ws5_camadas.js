@@ -58,8 +58,12 @@ function criarEsquemas(dados, lote) {
   const corpoY = (y0 + y1) / 2;
   const topo = dados.cobertura.forro_z;
   const estrutura = 0xffb55b;
+  const loteLim = limites(dados.lote_poly);
   const pilar = (x, y) => {
-    caixa('estrutural', 'fundacao', [x, y, -0.08], [0.66, 0.66, 0.24], estrutura, 'concreto');
+    const xa = Math.max(x - 0.33, loteLim.x0), xb = Math.min(x + 0.33, loteLim.x1);
+    const ya = Math.max(y - 0.33, loteLim.y0), yb = Math.min(y + 0.33, loteLim.y1);
+    caixa('estrutural', 'fundacao', [(xa + xb) / 2, (ya + yb) / 2, -0.08],
+      [xb - xa, yb - ya, 0.24], estrutura, 'concreto');
     caixa('estrutural', 'pilar', [x, y, topo / 2], [0.2, 0.2, topo], estrutura, 'concreto');
   };
   for (const y of [y0 + 0.12, y1 - 0.12]) {
